@@ -522,6 +522,13 @@ def _dark_fig(fig: go.Figure, height: int = 330, title: str = "") -> go.Figure:
     return fig
 
 
+def _pad_bar_axis(fig: go.Figure, values, pad: float = 1.45) -> None:
+    """Symmetric x-range with headroom so outside bar labels are never clipped."""
+    m = max((abs(float(v)) for v in values), default=1.0) or 1.0
+    fig.update_xaxes(range=[-m * pad, m * pad])
+    fig.update_traces(cliponaxis=False)
+
+
 def _howto(text: str) -> None:
     st.markdown(f'<div class="howto">{text}</div>', unsafe_allow_html=True)
 
@@ -760,7 +767,7 @@ with tab_live:
                         )
                     )
                     _dark_fig(fig_g, height=255)
-                    fig_g.update_layout(margin=dict(l=16, r=16, t=42, b=10))
+                    fig_g.update_layout(margin=dict(l=34, r=34, t=42, b=10))
                     st.plotly_chart(fig_g, width="stretch")
 
                 with s_col:
@@ -788,6 +795,7 @@ with tab_live:
                     )
                     fig_drv.update_yaxes(autorange="reversed")
                     fig_drv.update_xaxes(title="Contribution (percentage points)")
+                    _pad_bar_axis(fig_drv, drv_df["contribution"] * 100.0)
                     _dark_fig(
                         fig_drv,
                         height=255,
@@ -824,6 +832,7 @@ with tab_live:
                     ))
                     fig_wi.update_yaxes(autorange="reversed")
                     fig_wi.update_xaxes(title=f"Change in {c_abbr} win probability (pp)")
+                    _pad_bar_axis(fig_wi, [v * 100.0 for _, v in wi])
                     _dark_fig(fig_wi, height=300, title="What-if: swing in win probability")
                     st.plotly_chart(fig_wi, width="stretch")
 
@@ -1496,8 +1505,10 @@ with tab_card:
         fig_drift.add_vrect(
             x0=2022.5, x1=max(trend_df["season"]) + 0.5,
             fillcolor="rgba(239, 68, 68, 0.14)", line_width=0,
-            annotation_text="Impact Player Era (2023+)", annotation_position="top left",
-            annotation_font_color="#EF4444",
+        )
+        fig_drift.add_annotation(
+            x=2022.3, y=1.0, xref="x", yref="paper", xanchor="right", yanchor="top",
+            text="Impact Player era (2023+) →", showarrow=False, font=dict(color="#EF4444", size=11),
         )
         fig_drift.add_trace(go.Scatter(
             x=trend_df["season"], y=trend_df["mean_inn1"], mode="lines+markers",
@@ -1519,6 +1530,20 @@ with tab_card:
             '<div class="ci">PSI &lt; 0.10 stable · 0.10–0.25 moderate · &ge; 0.25 significant</div>',
             unsafe_allow_html=True,
         )
+
+    _hist_path = ROOT / "reports" / "drift_history.csv"
+    if _hist_path.exists():
+        with st.expander("Monitoring log: drift snapshots taken after each data sync"):
+            _hist = pd.read_csv(_hist_path)
+            st.caption(
+                "A scheduled GitHub Action appends one row whenever new Cricsheet matches arrive. "
+                "PSI is era-split (2008-2022 vs 2023+); the last column is the newest season alone "
+                "(blank until it has 30+ innings)."
+            )
+            _cols = ["snapshot_utc", "data_through", "n_matches", "psi_inn1_total", "psi_inn2_total",
+                     "psi_powerplay", "psi_boundary", "psi_inn1_latest_season"]
+            st.dataframe(_hist[[c for c in _cols if c in _hist.columns]].tail(12).iloc[::-1],
+                         hide_index=True, width="stretch")
 
     with st.expander("Provenance, API & architecture"):
         st.markdown(

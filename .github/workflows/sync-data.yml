@@ -30,6 +30,9 @@ jobs:
       - name: Sync latest Cricsheet IPL archive and retrain
         run: python scripts/sync_cricsheet.py --retrain
 
+      - name: Append a drift-monitoring snapshot
+        run: python scripts/drift_snapshot.py
+
       - name: Verify tests pass after retrain
         run: pytest -v
 
@@ -37,9 +40,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/processed/*.parquet models/*.joblib
+          git add data/processed/*.parquet models/*.joblib reports/drift_history.csv
           if ! git diff --cached --quiet; then
-            git commit -m "chore(data): sync latest Cricsheet IPL data and retrain models"
+            git commit -m "chore(data): sync latest Cricsheet IPL data, retrain models, log drift snapshot"
             git push
           else
             echo "No new match data detected; skipping commit."

@@ -1,0 +1,17 @@
+# 2-minute demo video script
+
+Record with any screen recorder (QuickTime: File > New Screen Recording) at 1440x900, browser zoom 100%.
+Open the live dashboard first: https://ipl-analytics-20.streamlit.app/ (let it wake up before recording).
+
+| Time | On screen | Say |
+|---|---|---|
+| 0:00 | Header chips | "This is IPL Match Intelligence: live win probability for T20 chases, a ball-by-ball replay, and a drift monitor, evaluated on a strictly chronological hold-out." |
+| 0:15 | Live tab, click *Last-Over Thriller* | "18 off 6 balls. The model says 33% for the chasing side. The bars are exact Shapley values: how much the target, wickets and pace each push the probability from a par chase." |
+| 0:40 | What-if chart | "And a what-if panel: a six moves the win chance by about thirty points, a wicket by twenty." |
+| 0:55 | Replay tab, click *KKR v GT 2023*, toggle Auto-play | "Every delivery is scored by win-probability added. These are held-out matches the model never trained on. Watch it collapse to 0.1% and then a last-ball six swings it by 88 points." |
+| 1:20 | Model Card tab | "I report the model against simple baselines with bootstrap confidence intervals. 79.9% accuracy vs 79.3% for a 4-variable logistic: a modest gain, and I say so." |
+| 1:35 | Reliability curve + drift table | "It is well calibrated, ECE 0.013. The 2023 Impact Player rule shifted scoring by 24 runs, which is why the drift monitor flags significant drift." |
+| 1:50 | `/docs` page of the API (https://simply-mihir-ipl-analytics-api.hf.space/docs) | "The same models are served by a FastAPI service, tested by CI and a nightly smoke test." |
+| 2:00 | End card: GitHub URL | "Code, model card and the lessons I learned, including a calibration gain that turned out to be a leak, are on GitHub." |
+
+Upload to YouTube (unlisted) or Loom, then paste the link into the README "Demo video" line.

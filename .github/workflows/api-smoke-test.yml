@@ -1,0 +1,26 @@
+name: API smoke test
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # nightly; also keeps the free Space from sleeping for long
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "API base URL (blank = the public Hugging Face Space)"
+        required: false
+        default: ""
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Hit /health, a prediction, a 422 case and the drift endpoint
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+        run: |
+          if [ -n "$BASE_URL" ]; then python scripts/smoke_test_api.py --base-url "$BASE_URL"; else python scripts/smoke_test_api.py; fi

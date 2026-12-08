@@ -3,11 +3,26 @@
 [![CI](https://github.com/simply-mihir/ipl-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/simply-mihir/ipl-analytics/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Live Dashboard](https://img.shields.io/badge/Streamlit-Live%20Demo-FF4B4B.svg)](https://ipl-analytics-20.streamlit.app/)
+[![API smoke test](https://github.com/simply-mihir/ipl-analytics/actions/workflows/api-smoke-test.yml/badge.svg)](https://github.com/simply-mihir/ipl-analytics/actions/workflows/api-smoke-test.yml)
+[![Live API](https://img.shields.io/badge/API-Hugging%20Face-FFD21E.svg)](https://simply-mihir-ipl-analytics-api.hf.space/docs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **Live ball-by-ball win probability for IPL run chases, a replay engine that scores every delivery by win-probability added (WPA), and a drift monitor for the 2023 Impact Player scoring jump.** Built on 1,193 matches and 283,678 deliveries (2008–2026), evaluated with a strictly chronological hold-out and reported against simple baselines with confidence intervals.
 
-**Try it:** [ipl-analytics-20.streamlit.app](https://ipl-analytics-20.streamlit.app/) · `streamlit run app/streamlit_app.py` · **Live API:** [simply-mihir-ipl-analytics-api.hf.space/docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take a moment to wake) · locally: `uvicorn src.api:app --port 8000`
+![Dashboard demo: live chase, then a ball-by-ball replay of KKR v GT 2023](reports/figures/demo_dashboard.gif)
+
+**Try it:** [Live dashboard](https://ipl-analytics-20.streamlit.app/) · [Live API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take about a minute to wake) · [2-minute demo script](docs/DEMO_SCRIPT.md) · [Model card](docs/MODEL_CARD.md)
+
+### Try the API in one line
+
+```bash
+curl -s -X POST https://simply-mihir-ipl-analytics-api.hf.space/v1/predict/live \
+  -H 'content-type: application/json' \
+  -d '{"chasing_team":"Mumbai Indians","bowling_team":"Chennai Super Kings","venue":"Wankhede Stadium",
+       "target":186,"current_score":134,"wickets_lost":3,"legal_balls_done":84}'
+```
+
+Returns the chasing side's win probability (about 0.83 here: 52 needed off 36 balls with 7 wickets in hand), the chase state, and the Shapley drivers behind the number. Unknown teams or venues get an HTTP 422 listing the valid names. Run it locally with `uvicorn src.api:app --port 8000`.
 
 ## Headline results (2023+ hold-out, 237 matches, 26,212 chase states)
 
@@ -26,11 +41,24 @@ CIs are match-clustered bootstrap intervals. The full story, including what did 
 2. **My first live model "needed" isotonic calibration (log-loss 0.830 → 0.515). That was an artefact.** Early stopping used a random ball-level validation split, so balls from the same match sat on both sides and the booster overfit. After switching to a temporal validation block, the raw booster scores 0.446 and calibration does not help. A plain logistic regression won on validation (0.412) and on the hold-out (0.418), so that is what ships. The model went from a 9.6 MB boosted ensemble to a 2 KB logistic regression with better log-loss.
 3. **Model selection happens on a validation block, never on the test set.** The 2023+ block is touched once, for reporting.
 
+## Screenshots
+
+| Live in-match | Replay & WPA |
+|---|---|
+| ![Live tab](reports/figures/hero_dashboard_preview.png) | ![Replay tab](reports/figures/dashboard_replay.png) |
+
+<details><summary>Model Card & Drift tab</summary>
+
+![Model card tab](reports/figures/dashboard_model_card.png)
+
+</details>
+
 ## Features
 
 - **Live tab:** pick a chase situation (or a one-click scenario) and get win probability, exact grouped Shapley drivers, and a what-if panel for the next ball and next over.
 - **Replay tab:** scrub or auto-play any historical chase; every delivery gets a win-probability delta, with top turning points and WPA leaderboards for batters and bowlers. Demo matches are the most dramatic *held-out* chases, ranked at training time.
 - **Model Card tab:** model vs baselines with CIs, reliability curve, accuracy by chase stage, the PSI/KS drift audit, and data provenance.
+- **Monitoring log:** a scheduled job appends a drift snapshot to [`reports/drift_history.csv`](reports/drift_history.csv) after every data sync; the Model Card tab shows it.
 - **FastAPI service:** typed responses, unknown teams/venues rejected with HTTP 422 plus the valid names, `GET /v1/metadata`, latency header on every response.
 
 ## Architecture
@@ -56,6 +84,15 @@ Training, the API, the dashboard and the replay engine all call the same feature
 - **CI:** ruff + pytest with coverage on Python 3.11 and 3.12. Weekly Cricsheet sync/retrain workflow.
 - **Containers:** non-root image with a health check, `docker-compose.yml` for dashboard + API.
 - **Developer experience:** `Makefile`, pre-commit (ruff), split `requirements.txt` / `requirements-dev.txt`.
+
+### Automation
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | every push / PR | ruff, pytest with coverage on Python 3.11 and 3.12 |
+| [`api-smoke-test.yml`](.github/workflows/api-smoke-test.yml) | nightly | wakes the hosted Space, checks `/health`, a live prediction, a 422 case and the drift endpoint; a failure emails the owner |
+| [`sync-data.yml`](.github/workflows/sync-data.yml) | weekly (Mondays) | pulls new Cricsheet matches, retrains, runs tests, appends a drift snapshot, commits |
+| [`deploy-hf-space.yml`](.github/workflows/deploy-hf-space.yml) | pushes touching code/models | redeploys the API to Hugging Face |
 
 ### API latency (`python scripts/benchmark_api.py --n 100`, local, sequential)
 
@@ -95,6 +132,8 @@ make api                # API at :8000/docs
 make test               # lint-free, 21+ tests
 make train              # retrain everything (≈20 s)
 make sync               # pull latest Cricsheet data and retrain
+make smoke              # smoke-test the hosted API
+make drift              # append a drift-monitoring snapshot
 docker compose up --build
 ```
 
@@ -104,8 +143,8 @@ docker compose up --build
 src/            data_loader · features · live_features · models · replay · monitoring · api · branding
 app/            streamlit_app.py (5-tab dashboard)
 tests/          leakage, split hygiene, calibration, API, dashboard smoke
-scripts/        sync_cricsheet · benchmark_api · make_synthetic_data
-docs/           MODEL_CARD.md · DECISIONS.md
+scripts/        sync_cricsheet · benchmark_api · smoke_test_api · drift_snapshot · make_synthetic_data
+docs/           MODEL_CARD.md · DECISIONS.md · DEMO_SCRIPT.md
 notebooks/      01–06 EDA → hypothesis tests → modelling → live model (re-executed against current models)
 models/         trained artifacts + metrics.joblib (about 0.6 MB)
 ```

@@ -1,4 +1,4 @@
-.PHONY: install test lint cov train sync demo api bench docker
+.PHONY: install test lint cov train sync demo api bench docker smoke drift
 
 install:
 	pip install -e ".[dev]"
@@ -23,6 +23,12 @@ demo:
 
 api:
 	uvicorn src.api:app --reload --port 8000
+
+smoke:
+	python scripts/smoke_test_api.py
+
+drift:
+	python scripts/drift_snapshot.py
 
 bench:
 	python scripts/benchmark_api.py --n 100
