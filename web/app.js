@@ -291,6 +291,84 @@
   }
 
 
+  /* ---- legend: one glossary drives the legend card and the hover/tap definitions ---- */
+  const GLOSSARY = [
+    ["Cricket", [
+      ["IPL", "Indian Premier League, the T20 cricket league this data comes from (2008 to 2026)."],
+      ["Chase", "The second innings: the chasing side needs to beat the target the first side set."],
+      ["Target", "Runs the chasing side must reach to win."],
+      ["ov", "Overs. 14.3 ov means 14 overs and 3 balls bowled. One over is 6 legal balls; a T20 innings is 20 overs."],
+      ["RR", "Run rate: runs per over. Required RR is what the chasing side must score per over to win; current RR is what it has scored so far. (In team lists, RR is Rajasthan Royals.)"],
+      ["SR", "Strike rate: runs scored per 100 balls faced."],
+      ["Wickets in hand", "Batters still to be dismissed. 10 minus wickets lost."],
+      ["Powerplay / Middle / Death", "The three phases of an innings: overs 1–6 (fielding limits), 7–15, and 16–20 (the final push)."],
+      ["Boundary", "A four or a six."],
+      ["Dot ball", "A delivery on which no runs are scored."],
+      ["H2H", "Head-to-head: the record between two teams."],
+      ["Impact Player", "A 2023 rule letting teams swap in a substitute mid-match. Scoring jumped afterwards, so the project tracks the change."],
+    ]],
+    ["Model and accuracy", [
+      ["Win probability", "The model's chance, as a percentage, that the chasing side wins from the current situation."],
+      ["WPA", "Win Probability Added: how much a delivery (or a player across a match) moved the chasing side's win chance. Positive helps the chasing side."],
+      ["pp", "Percentage points. Going from 50% to 60% is +10 pp."],
+      ["Shapley", "A fair way to split a prediction among its causes. The 'What moves the number' card uses it to show how much each factor pushed the probability up or down."],
+      ["Accuracy", "Share of predictions that picked the right winner."],
+      ["Log-loss", "Scores the probabilities themselves, punishing confident wrong answers. Lower is better."],
+      ["Brier", "Brier score: the average squared gap between the predicted probability and what happened. Lower is better."],
+      ["ECE", "Expected Calibration Error: when the model says 70%, does it come true about 70% of the time? Lower is better."],
+      ["AUC", "ROC-AUC: how well the model ranks winners above losers. 0.5 is a coin flip, 1.0 is perfect."],
+      ["CI", "95% confidence interval: the range the true value very likely sits in. Wider means less certain."],
+      ["RMSE", "Root mean squared error: the typical size of a score prediction miss, in runs. Lower is better."],
+      ["R²", "Share of the variation in scores the model explains. 0 is none, 1 is all."],
+      ["Baseline", "A simple method the model must beat to count, such as a four-variable logistic regression or league averages."],
+      ["Hold-out", "Matches from 2023 onward that the model never saw while training, used only for honest scoring."],
+      ["PSI", "Population Stability Index: how far scoring has shifted between eras. Below 0.10 is stable, 0.10–0.25 moderate, above 0.25 significant."],
+      ["p10–p90", "The middle 80% of simulated outcomes: 10% of overs scored below the first number and 10% above the second."],
+      ["P(15+ runs)", "Probability of 15 or more runs in the next over."],
+      ["Sample replay", "A real held-out chase drawn as an example curve, not your match situation."],
+    ]],
+    ["Teams", [
+      ["CSK", "Chennai Super Kings"], ["MI", "Mumbai Indians"], ["RCB", "Royal Challengers Bengaluru"], ["KKR", "Kolkata Knight Riders"],
+      ["DC", "Delhi Capitals"], ["PBKS", "Punjab Kings"], ["RR (team)", "Rajasthan Royals"], ["SRH", "Sunrisers Hyderabad"],
+      ["GT", "Gujarat Titans"], ["LSG", "Lucknow Super Giants"],
+    ]],
+  ];
+  const TIPS = {};
+  GLOSSARY.forEach(([, items]) => items.forEach(([t, d]) => { TIPS[t] = d; }));
+  const TIP_TERMS = ["WPA", "PSI", "ECE", "AUC", "CI", "RMSE", "Brier", "log-loss", "Log-loss", "Shapley", "pp", "SR", "H2H", "p10–p90", "Impact Player", "Powerplay", "Hold-out", "hold-out", "Baseline", "baseline", "Win probability", "ov",
+    "CSK", "MI", "RCB", "KKR", "DC", "PBKS", "SRH", "GT", "LSG"];
+  const TIP_KEY = { "log-loss": "Log-loss", "hold-out": "Hold-out", baseline: "Baseline", Powerplay: "Powerplay / Middle / Death" };
+  const TIP_RE = new RegExp("(?<![\\w-])(" + TIP_TERMS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?![\\w-])", "g");
+  const SKIP = new Set(["SCRIPT", "STYLE", "SELECT", "OPTION", "INPUT", "TEXTAREA", "ABBR", "BUTTON", "TEXT", "TITLE", "H1", "A", "OUTPUT", "LABEL"]);
+  function annotate(root) {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => {
+      if (!n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      for (let p = n.parentNode; p && p !== root.parentNode; p = p.parentNode) if (p.nodeType === 1 && (SKIP.has(p.tagName) || p.id === "legend" || p.closest && p.closest("#legend,svg"))) return NodeFilter.FILTER_REJECT;
+      TIP_RE.lastIndex = 0; return TIP_RE.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT; } });
+    const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+    const seen = new Map();
+    const seenFor = (n) => { const c = (n.parentNode.closest && n.parentNode.closest(".kc,.card,.hero,.hint")) || root; if (!seen.has(c)) seen.set(c, new Set([...c.querySelectorAll("abbr")].map((x) => x.textContent))); return seen.get(c); };
+    nodes.forEach((n) => {
+      const used = seenFor(n);
+      const frag = document.createDocumentFragment(); let last = 0; const t = n.nodeValue; TIP_RE.lastIndex = 0; let m;
+      while ((m = TIP_RE.exec(t))) {
+        const key = TIP_KEY[m[1]] || m[1], tip = TIPS[key];
+        if (!tip || used.has(m[1])) continue;
+        used.add(m[1]);
+        frag.appendChild(document.createTextNode(t.slice(last, m.index)));
+        const a = document.createElement("abbr"); a.textContent = m[1]; a.dataset.tip = tip; a.tabIndex = 0; frag.appendChild(a); last = m.index + m[1].length;
+      }
+      frag.appendChild(document.createTextNode(t.slice(last))); n.parentNode.replaceChild(frag, n);
+    });
+  }
+  function buildLegend() {
+    $("legend-grid").innerHTML = GLOSSARY.map(([group, items]) => `<div class="lg-g"><h3>${esc(group)}</h3><dl>` + items.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("") + `</dl></div>`).join("");
+    let pend = null;
+    const run = () => { pend = null; mo.disconnect(); annotate(document.querySelector(".page")); mo.observe(document.querySelector("main"), { childList: true, subtree: true, characterData: true }); };
+    const mo = new MutationObserver(() => { if (!pend) pend = setTimeout(run, 150); });
+    run();
+  }
+
   /* ---- tabs, team picker, phases, share, scroll effects ---- */
   /* Share link = current tab + team + match situation, so the recipient lands on the same view. */
   const Q = new URLSearchParams(location.search);
@@ -348,6 +426,7 @@
     catch (e) { $("ph-cards").innerHTML = `<p class="err-msg">Could not load phase analytics (${esc(e.message)}).</p>`; }
   }
   function setupChrome() {
+    buildLegend();
     const pick = $("teampick");
     ACTIVE.forEach((t) => {
       const b = document.createElement("button");

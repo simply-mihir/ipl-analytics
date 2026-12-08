@@ -33,7 +33,7 @@
   <button type="button" data-go="live" class="on" aria-pressed="true">Live In-Match</button><button type="button" data-go="replay" aria-pressed="false">Replay &amp; WPA</button><button type="button" data-go="next" aria-pressed="false">Next Ball</button><button type="button" data-go="players" aria-pressed="false">Player Impact</button><button type="button" data-go="phases" aria-pressed="false">Phases</button><button type="button" data-go="match" aria-pressed="false">Matchups</button><button type="button" data-go="pre" aria-pressed="false">Pre-Match</button><button type="button" data-go="card" aria-pressed="false">Model Card</button>
 </nav>
 <div class="teampick" id="teampick"><span class="k">Pick your team</span></div>
-<div class="k hint">Every number comes from the hosted model API. Change the match situation, or pick a team to re-theme the page.</div>
+<div class="k hint">Every number comes from the hosted model API. Change the match situation, or pick a team to re-theme the page. Not sure what a short form means? Hover or tap it, or see the <a href="#legend" data-legend>legend</a>.</div>
 
 <main>
 <!-- LIVE -->
@@ -173,6 +173,11 @@
   </div>
 </section>
 </main>
+
+<section class="g card rv legend" id="legend">
+  <div><h2>Legend</h2><div class="lead">What the short forms and numbers on this page mean. Hover or tap any underlined term for a quick definition.</div></div>
+  <div class="lg" id="legend-grid"></div>
+</section>
 
 <section class="g card rv deeper" id="deeper">
   <div><h2>Go deeper</h2><div class="lead">Same model, three ways in. Try it, query it, or read how it was built.</div></div>
