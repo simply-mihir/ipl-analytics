@@ -21,15 +21,20 @@ jobs:
           cp -r data/processed bundle/data/processed
           cp deploy/hf/app.py deploy/hf/requirements.txt deploy/hf/README.md bundle/
 
-      - name: Push bundle to the Space
+      - name: Upload bundle to the Space (huggingface_hub handles binary files)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_SPACE: ${{ vars.HF_SPACE }}
         run: |
-          cd bundle
-          git init -q -b main
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Deploy from ${GITHUB_SHA}"
-          git push -f "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" main
+          pip install -q huggingface_hub
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          HfApi(token=os.environ["HF_TOKEN"]).upload_folder(
+              folder_path="bundle",
+              repo_id=os.environ["HF_SPACE"],
+              repo_type="space",
+              commit_message=f"Deploy from {os.environ.get('GITHUB_SHA', 'local')}",
+              delete_patterns="*",
+          )
+          PY
