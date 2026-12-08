@@ -22,7 +22,8 @@ from pathlib import Path
 import time
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 import joblib
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -51,6 +52,14 @@ app = FastAPI(
     title="IPL Analytics Inference API",
     version="2.0.0",
     description="Calibrated live win-probability, 1st-innings projection, pre-match forecasting, drift monitoring, and WPA match replay API.",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
 )
 
 
@@ -268,7 +277,7 @@ def predict_prematch(req: PreMatchRequest):
 
 
 @app.get("/v1/matches/{match_id}/replay")
-def get_match_replay(match_id: int, top_n: int = 5):
+def get_match_replay(match_id: int, top_n: int = Query(5, ge=1, le=50)):
     art = _artifacts()
     try:
         summary, df = replay_match(

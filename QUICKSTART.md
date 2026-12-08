@@ -2,98 +2,55 @@
 
 ## 1. Install
 ```bash
-pip install -r requirements.txt
+pip install -e ".[dev]"
 ```
 
-## 2. Get the data
-Place ONE of these in `data/raw/`:
+## 2. Run the Dashboard or REST API Immediately
+Pre-trained model artifacts (`models/*.joblib`) and cleaned Parquet data (`data/processed/*.parquet`) are already tracked in Git, so you can launch immediately:
 
-- **Combined format (preferred):** a single `IPL.csv` file (one row per ball,
-  with match metadata denormalised).
-- **Legacy split format:** `matches.csv` + `deliveries.csv` from the
-  classic Kaggle [IPL Complete Dataset 2008-2020](https://www.kaggle.com/datasets/patrickb1912/ipl-complete-dataset-20082020).
-
-The data loader auto-detects which format is present.
-
-## 3. Build everything
 ```bash
-# Trains both models and caches processed data:
-python -c "from src.models import build_and_save_all; build_and_save_all()"
-```
-
-You'll see something like:
-```
-== SCORE MODEL ==
-  r2: 0.15   rmse: 35   mae: 26
-== WINPROB MODEL ==
-  accuracy: 0.67   roc_auc: 0.70   base_rate: 0.45
-== LIVE WINPROB MODEL ==   <-- the 90% model
-  accuracy: 0.73 overall (~90% in final over)
-  roc_auc: 0.80
-```
-
-## 4. Run the dashboard
-```bash
+# Interactive 5-tab Streamlit dashboard (http://localhost:8501)
 streamlit run app/streamlit_app.py
+
+# FastAPI inference service (Swagger UI at http://localhost:8000/docs)
+uvicorn src.api:app --reload --port 8000
 ```
 
-Open <http://localhost:8501>.
-
-## 5. (Optional) Re-run notebooks to regenerate the README figures
+## 3. Run Tests, Linter & Latency Benchmark
 ```bash
-jupyter nbconvert --to notebook --execute --inplace notebooks/*.ipynb
+ruff check src app tests scripts
+pytest -v
+python scripts/benchmark_api.py --n 100
 ```
 
----
+## 4. Sync Latest Data or Retrain Models
+**Option A — Official Cricsheet.org ETL (recommended):**
+```bash
+python scripts/sync_cricsheet.py --retrain
+```
 
-# Deployment to Streamlit Cloud (free)
+**Option B — Local Kaggle CSV:**
+Drop either `IPL.csv` (combined) or `matches.csv` + `deliveries.csv` (legacy split) into `data/raw/`, then run:
+```bash
+python -c "from src.models import build_and_save_all; build_and_save_all(force_rebuild_data=True)"
+```
 
-## What gets committed vs not
+Expected temporal walk-forward metrics (2023–2026 holdout):
+```text
+LIVE 2nd-innings WIN-PROB (isotonic calibrated):
+  Acc = 0.758 overall (~92.1% final over) | AUC = 0.851 | LogLoss = 0.515 | Brier = 0.163
+LIVE 1st-innings PROJECTED SCORE:
+  R² = 0.451 | RMSE = 25.9 runs | MAE = 19.4 runs
+Pre-match SCORE (detrended_ridge):
+  RMSE = 36.7 runs | MAE = 29.3 runs
+Pre-match WIN-PROB (logistic, zero leakage):
+  Acc = 0.502 (base rate 0.494) | LogLoss = 0.710
+```
 
-| File | Commit to GitHub? | Why |
-|------|-------------------|-----|
-| `data/raw/IPL.csv` | **No** — 105 MB exceeds GitHub's 100 MB file limit | Use Git LFS if you really want it |
-| `data/processed/*.parquet` | **Yes** — only ~1.6 MB total after parquet compression | The dashboard reads these at runtime |
-| `models/*.joblib` (includes `live_winprob_model.joblib`) | **Yes** — ~50 KB total | The dashboard needs these to predict |
-| `reports/figures/*.png` | **Yes** | Embedded in README |
-| `notebooks/*.ipynb` | **Yes** | The analytical story |
-
-## Steps
-
-1. **Locally**: run `python -c "from src.models import build_and_save_all; build_and_save_all()"` and
-   `jupyter nbconvert --to notebook --execute --inplace notebooks/*.ipynb` so that the parquet, joblib,
-   and PNG artifacts exist on disk.
-2. **Edit `.gitignore`** — comment out (or delete) these two lines so the artifacts get committed:
-   ```
-   # data/processed/*.parquet
-   # models/*.joblib
-   ```
-3. **Push** to GitHub:
-   ```bash
-   git add . && git commit -m "Deploy: include trained artifacts" && git push
-   ```
-4. Visit https://streamlit.io/cloud → sign in with GitHub.
-5. **Create app** → select your repo → main file: `app/streamlit_app.py`.
-6. The app installs from `requirements.txt` and goes live in 3–5 minutes.
-
----
-
-# Common gotchas
-
-**`IPL.csv` is too big for git push (> 100 MB).**
-That's expected. Don't commit it. The dashboard uses the pre-trained
-parquet + joblib files instead. If a teammate needs the raw CSV, share
-a Kaggle link.
-
-**Streamlit Cloud build fails: "ModuleNotFoundError: No module named 'src'".**
-Streamlit Cloud doesn't add the project root to `PYTHONPATH` automatically.
-The included `app/streamlit_app.py` already handles this (it prepends the
-repo root to `sys.path`). If you renamed folders, check those lines.
-
-**The dashboard works locally but fails on Streamlit Cloud with "FileNotFoundError".**
-The trained artifacts are missing from the repo. Re-check step 2 — both
-`data/processed/*.parquet` and `models/*.joblib` must be committed.
-
-**You want to switch from the combined `IPL.csv` format to the older
-`matches.csv` + `deliveries.csv`.** Just delete one and drop in the
-other. The loader auto-detects.
+## 5. Docker
+```bash
+docker build -t ipl-analytics .
+docker run -p 8501:8501 ipl-analytics
+# Or run FastAPI:
+docker run -p 8000:8000 ipl-analytics uvicorn src.api:app --host 0.0.0.0 --port 8000
+```

@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 import urllib.request
 import zipfile
+import zlib
 
 import pandas as pd
 
@@ -46,7 +47,7 @@ def parse_cricsheet_zip(zip_bytes: bytes) -> tuple[pd.DataFrame, pd.DataFrame]:
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
         json_files = sorted(f for f in zf.namelist() if f.endswith(".json"))
         for fname in json_files:
-            match_id = int(Path(fname).stem) if Path(fname).stem.isdigit() else abs(hash(fname)) % (10**8)
+            match_id = int(Path(fname).stem) if Path(fname).stem.isdigit() else zlib.crc32(fname.encode())
             doc = json.loads(zf.read(fname))
             info = doc.get("info", {})
             teams = info.get("teams", [None, None])

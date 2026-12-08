@@ -517,75 +517,25 @@ with tab_live:
             venue_live = st.selectbox("Venue", store.venues, key="ven_live")
 
             if team_chase == team_bowl:
-                st.warning("Pick two different teams.")
-                st.stop()
+                st.warning("Pick two different teams to compute live win probability.")
+            else:
+                st.markdown('<div class="section-label" style="margin-top:1.2rem;">Live Chase State</div>', unsafe_allow_html=True)
+                target_runs = st.slider("Target (runs to chase)", 80, 280, 185, step=1)
+                over_done = st.slider("Overs completed", 0, 20, 14)
+                balls_extra = st.slider("Balls in current over", 0, 5, 0) if over_done < 20 else 0
+                legal_balls_done = min(over_done * 6 + balls_extra, 120)
+                max_score = max(target_runs + 10, target_runs)
+                current_score = st.slider(
+                    "Current score", 0, max_score, min(int(target_runs * 0.65), max_score)
+                )
+                wickets_lost = st.slider("Wickets lost", 0, 10, 3)
 
-            st.markdown('<div class="section-label" style="margin-top:1.2rem;">Live Chase State</div>', unsafe_allow_html=True)
-            target_runs = st.slider("Target (runs to chase)", 80, 280, 185, step=1)
-            over_done = st.slider("Overs completed", 0, 20, 14)
-            balls_extra = st.slider("Balls in current over", 0, 5, 0) if over_done < 20 else 0
-            legal_balls_done = min(over_done * 6 + balls_extra, 120)
-            max_score = max(target_runs + 10, target_runs)
-            current_score = st.slider(
-                "Current score", 0, max_score, min(int(target_runs * 0.65), max_score)
-            )
-            wickets_lost = st.slider("Wickets lost", 0, 10, 3)
+        if team_chase != team_bowl:
+            v_avg = float(VENUE_AVG.get(venue_live, GLOBAL_MEAN))
+            c_str = float(CHASE_STR.get(team_chase, GLOBAL_MEAN))
+            b_str = float(BOWL_STR.get(team_bowl, GLOBAL_MEAN))
 
-        v_avg = float(VENUE_AVG.get(venue_live, GLOBAL_MEAN))
-        c_str = float(CHASE_STR.get(team_chase, GLOBAL_MEAN))
-        b_str = float(BOWL_STR.get(team_bowl, GLOBAL_MEAN))
-
-        feats = compute_live_state_features(
-            target=target_runs,
-            current_score=current_score,
-            wickets_lost=wickets_lost,
-            legal_balls_done=legal_balls_done,
-            venue_avg=v_avg,
-            chasing_team_strength=c_str,
-            bowling_team_strength=b_str,
-        )
-        X_live = pd.DataFrame([feats])[LIVE_FEATURE_COLS].values
-        p_chase = float(live_model.predict_proba(X_live)[0, 1])
-        p_bowl = 1.0 - p_chase
-        leader = team_chase if p_chase >= 0.5 else team_bowl
-        leader_p = max(p_chase, p_bowl)
-
-        with c_right:
-            st.markdown(f"""
-            <div class="predictor-card">
-                <div class="predictor-eyebrow">Calibrated Live Win Probability</div>
-                <div class="predictor-team">{leader} leads</div>
-                <div class="predictor-value">{leader_p:.1%}</div>
-                <div class="prob-bar">
-                    <div class="prob-bar-left"  style="width:{p_chase*100:.1f}%"></div>
-                    <div class="prob-bar-right" style="width:{p_bowl*100:.1f}%"></div>
-                </div>
-                <div class="predictor-versus">
-                    <span>{team_chase} (chasing) &nbsp;<strong style="color:var(--ipl-gold)">{p_chase:.1%}</strong></span>
-                    <span>{team_bowl} (bowling) &nbsp;<strong style="color:var(--ipl-sky)">{p_bowl:.1%}</strong></span>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-            rr_diff = feats["rr_diff"]
-            rr_class = "success" if rr_diff >= 0 else "danger"
-            chase_cards = "".join([
-                stat_card("Runs to win", f"{int(feats['runs_to_win'])}", "accent" if feats["runs_to_win"] <= 18 else ""),
-                stat_card("Balls remaining", f"{int(feats['balls_remaining'])}"),
-                stat_card("Wickets in hand", f"{int(feats['wickets_in_hand'])}", "danger" if feats["wickets_in_hand"] <= 3 else ""),
-                stat_card("Required RR", f"{feats['required_run_rate']:.2f}" if feats["balls_remaining"] > 0 else "—"),
-                stat_card("Current RR", f"{feats['current_run_rate']:.2f}" if legal_balls_done > 0 else "—"),
-                stat_card("RR differential", f"{rr_diff:+.2f}", rr_class),
-            ])
-            st.markdown(
-                '<div class="section-label" style="margin-top:0.4rem;">Chase Math</div>'
-                f'<div class="stat-grid">{chase_cards}</div>',
-                unsafe_allow_html=True,
-            )
-
-            # Exact Grouped Shapley Drivers
-            exp = explain_live_prediction(
-                live_model,
+            feats = compute_live_state_features(
                 target=target_runs,
                 current_score=current_score,
                 wickets_lost=wickets_lost,
@@ -594,27 +544,77 @@ with tab_live:
                 chasing_team_strength=c_str,
                 bowling_team_strength=b_str,
             )
-            st.markdown('<div class="section-label" style="margin-top:1.2rem;">Why This Probability? (Exact Shapley Drivers)</div>', unsafe_allow_html=True)
-            drv_df = pd.DataFrame(exp["drivers"])
-            colors = ["#10B981" if v >= 0 else "#EF4444" for v in drv_df["contribution"]]
-            fig_drv = go.Figure(
-                go.Bar(
-                    x=drv_df["contribution"] * 100.0,
-                    y=drv_df["feature"],
-                    orientation="h",
-                    marker_color=colors,
-                    text=[f"{v*100:+.1f} pp" for v in drv_df["contribution"]],
-                    textposition="outside",
+            X_live = pd.DataFrame([feats])[LIVE_FEATURE_COLS].values
+            p_chase = float(live_model.predict_proba(X_live)[0, 1])
+            p_bowl = 1.0 - p_chase
+            leader = team_chase if p_chase >= 0.5 else team_bowl
+            leader_p = max(p_chase, p_bowl)
+
+            with c_right:
+                st.markdown(f"""
+                <div class="predictor-card">
+                    <div class="predictor-eyebrow">Calibrated Live Win Probability</div>
+                    <div class="predictor-team">{leader} leads</div>
+                    <div class="predictor-value">{leader_p:.1%}</div>
+                    <div class="prob-bar">
+                        <div class="prob-bar-left"  style="width:{p_chase*100:.1f}%"></div>
+                        <div class="prob-bar-right" style="width:{p_bowl*100:.1f}%"></div>
+                    </div>
+                    <div class="predictor-versus">
+                        <span>{team_chase} (chasing) &nbsp;<strong style="color:var(--ipl-gold)">{p_chase:.1%}</strong></span>
+                        <span>{team_bowl} (bowling) &nbsp;<strong style="color:var(--ipl-sky)">{p_bowl:.1%}</strong></span>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+                rr_diff = feats["rr_diff"]
+                rr_class = "success" if rr_diff >= 0 else "danger"
+                chase_cards = "".join([
+                    stat_card("Runs to win", f"{int(feats['runs_to_win'])}", "accent" if feats["runs_to_win"] <= 18 else ""),
+                    stat_card("Balls remaining", f"{int(feats['balls_remaining'])}"),
+                    stat_card("Wickets in hand", f"{int(feats['wickets_in_hand'])}", "danger" if feats["wickets_in_hand"] <= 3 else ""),
+                    stat_card("Required RR", f"{feats['required_run_rate']:.2f}" if feats["balls_remaining"] > 0 else "—"),
+                    stat_card("Current RR", f"{feats['current_run_rate']:.2f}" if legal_balls_done > 0 else "—"),
+                    stat_card("RR differential", f"{rr_diff:+.2f}", rr_class),
+                ])
+                st.markdown(
+                    '<div class="section-label" style="margin-top:0.4rem;">Chase Math</div>'
+                    f'<div class="stat-grid">{chase_cards}</div>',
+                    unsafe_allow_html=True,
                 )
-            )
-            fig_drv.update_yaxes(autorange="reversed")
-            fig_drv.update_xaxes(title="Impact on chasing win prob (percentage points)")
-            _plotly_dark_layout(
-                fig_drv,
-                height=260,
-                title=f"Par baseline ({exp['base_prob']:.1%}) → Predicted ({exp['predicted_prob']:.1%})",
-            )
-            st.plotly_chart(fig_drv, use_container_width=True)
+
+                # Exact Grouped Shapley Drivers
+                exp = explain_live_prediction(
+                    live_model,
+                    target=target_runs,
+                    current_score=current_score,
+                    wickets_lost=wickets_lost,
+                    legal_balls_done=legal_balls_done,
+                    venue_avg=v_avg,
+                    chasing_team_strength=c_str,
+                    bowling_team_strength=b_str,
+                )
+                st.markdown('<div class="section-label" style="margin-top:1.2rem;">Why This Probability? (Exact Shapley Drivers)</div>', unsafe_allow_html=True)
+                drv_df = pd.DataFrame(exp["drivers"])
+                colors = ["#10B981" if v >= 0 else "#EF4444" for v in drv_df["contribution"]]
+                fig_drv = go.Figure(
+                    go.Bar(
+                        x=drv_df["contribution"] * 100.0,
+                        y=drv_df["feature"],
+                        orientation="h",
+                        marker_color=colors,
+                        text=[f"{v*100:+.1f} pp" for v in drv_df["contribution"]],
+                        textposition="outside",
+                    )
+                )
+                fig_drv.update_yaxes(autorange="reversed")
+                fig_drv.update_xaxes(title="Impact on chasing win prob (percentage points)")
+                _plotly_dark_layout(
+                    fig_drv,
+                    height=260,
+                    title=f"Par baseline ({exp['base_prob']:.1%}) → Predicted ({exp['predicted_prob']:.1%})",
+                )
+                st.plotly_chart(fig_drv, width="stretch")
 
     else:
         # 1st Innings Live Projected Score
@@ -625,53 +625,54 @@ with tab_live:
             t_bowl = st.selectbox("Bowling team", store.teams, index=1 if len(store.teams) > 1 else 0, key="inn1_bowl")
             v_inn1 = st.selectbox("Venue", store.venues, key="inn1_ven")
             if t_bat == t_bowl:
-                st.warning("Pick two different teams.")
-                st.stop()
+                st.warning("Pick two different teams to compute 1st-innings projection.")
+            else:
+                over_1 = st.slider("Overs completed", 1, 19, 12, key="inn1_ov")
+                balls_1 = st.slider("Balls in current over", 0, 5, 0, key="inn1_b")
+                legal_1 = min(over_1 * 6 + balls_1, 120)
+                score_1 = st.slider("Current 1st-innings score", 0, 260, int(over_1 * 8.5), key="inn1_sc")
+                wkts_1 = st.slider("Wickets lost", 0, 9, 2, key="inn1_wk")
+                max_l5 = max(min(score_1, 120), 1)
+                runs_l5 = st.slider("Runs in last 5 overs (30 balls)", 0, max_l5, min(score_1, 45), key="inn1_l5")
 
-            over_1 = st.slider("Overs completed", 1, 19, 12, key="inn1_ov")
-            balls_1 = st.slider("Balls in current over", 0, 5, 0, key="inn1_b")
-            legal_1 = min(over_1 * 6 + balls_1, 120)
-            score_1 = st.slider("Current 1st-innings score", 0, 260, int(over_1 * 8.5), key="inn1_sc")
-            wkts_1 = st.slider("Wickets lost", 0, 9, 2, key="inn1_wk")
-            runs_l5 = st.slider("Runs in last 5 overs (30 balls)", 0, 110, min(score_1, 45), key="inn1_l5")
+        if t_bat != t_bowl:
+            v_avg1 = float(VENUE_AVG.get(v_inn1, GLOBAL_MEAN))
+            feats1 = compute_first_innings_state_features(
+                current_score=score_1,
+                wickets_lost=wkts_1,
+                legal_balls_done=legal_1,
+                runs_last_30_balls=float(runs_l5),
+                venue_avg=v_avg1,
+                batting_team_strength=float(CHASE_STR.get(t_bat, GLOBAL_MEAN)),
+                bowling_team_strength=float(BOWL_STR.get(t_bowl, GLOBAL_MEAN)),
+            )
+            X1 = pd.DataFrame([feats1])[FIRST_INNINGS_LIVE_COLS].values
+            proj = max(float(score_1), float(inn1_model.predict(X1)[0]))
+            im = metrics["first_innings_score_model"]
+            bucket = "0-5" if over_1 < 5 else "5-10" if over_1 < 10 else "10-15" if over_1 < 15 else "15-20"
+            sigma1 = float(im.get("stage_resid_std", {}).get(bucket, im["resid_std"]))
+            lo1 = max(float(score_1), proj - 1.282 * sigma1)
+            hi1 = proj + 1.282 * sigma1
 
-        v_avg1 = float(VENUE_AVG.get(v_inn1, GLOBAL_MEAN))
-        feats1 = compute_first_innings_state_features(
-            current_score=score_1,
-            wickets_lost=wkts_1,
-            legal_balls_done=legal_1,
-            runs_last_30_balls=float(runs_l5),
-            venue_avg=v_avg1,
-            batting_team_strength=float(CHASE_STR.get(t_bat, GLOBAL_MEAN)),
-            bowling_team_strength=float(BOWL_STR.get(t_bowl, GLOBAL_MEAN)),
-        )
-        X1 = pd.DataFrame([feats1])[FIRST_INNINGS_LIVE_COLS].values
-        proj = max(float(score_1), float(inn1_model.predict(X1)[0]))
-        im = metrics["first_innings_score_model"]
-        bucket = "0-5" if over_1 < 5 else "5-10" if over_1 < 10 else "10-15" if over_1 < 15 else "15-20"
-        sigma1 = float(im.get("stage_resid_std", {}).get(bucket, im["resid_std"]))
-        lo1 = max(float(score_1), proj - 1.282 * sigma1)
-        hi1 = proj + 1.282 * sigma1
-
-        with c_right:
-            st.markdown(f"""
-            <div class="predictor-card">
-                <div class="predictor-eyebrow">1st Innings Live Projection · {t_bat}</div>
-                <div class="predictor-team">{score_1}/{wkts_1} after {over_1}.{balls_1} overs at {v_inn1}</div>
-                <div class="predictor-value">{proj:.0f} <span style="font-size:1.3rem;font-weight:600;color:var(--text-secondary);">runs</span></div>
-                <div class="predictor-versus">
-                    <span>80% Prediction Interval: <strong style="color:var(--ipl-gold)">{lo1:.0f} – {hi1:.0f}</strong></span>
-                    <span>Venue 1st-Inn Avg: <strong style="color:var(--ipl-sky)">{v_avg1:.0f}</strong></span>
+            with c_right:
+                st.markdown(f"""
+                <div class="predictor-card">
+                    <div class="predictor-eyebrow">1st Innings Live Projection · {t_bat}</div>
+                    <div class="predictor-team">{score_1}/{wkts_1} after {over_1}.{balls_1} overs at {v_inn1}</div>
+                    <div class="predictor-value">{proj:.0f} <span style="font-size:1.3rem;font-weight:600;color:var(--text-secondary);">runs</span></div>
+                    <div class="predictor-versus">
+                        <span>80% Prediction Interval: <strong style="color:var(--ipl-gold)">{lo1:.0f} – {hi1:.0f}</strong></span>
+                        <span>Venue 1st-Inn Avg: <strong style="color:var(--ipl-sky)">{v_avg1:.0f}</strong></span>
+                    </div>
                 </div>
-            </div>
-            """, unsafe_allow_html=True)
+                """, unsafe_allow_html=True)
 
-            inn1_cards = "".join([
-                stat_card("Current RR", f"{feats1['current_run_rate']:.2f}"),
-                stat_card("Projected Death RR", f"{6.0 * (proj - score_1) / max(120 - legal_1, 1):.2f}", "accent"),
-                stat_card("Wickets in hand", f"{10 - wkts_1}", "danger" if (10 - wkts_1) <= 3 else "success"),
-            ])
-            st.markdown(f'<div class="stat-grid">{inn1_cards}</div>', unsafe_allow_html=True)
+                inn1_cards = "".join([
+                    stat_card("Current RR", f"{feats1['current_run_rate']:.2f}"),
+                    stat_card("Projected Death RR", f"{6.0 * (proj - score_1) / max(120 - legal_1, 1):.2f}", "accent"),
+                    stat_card("Wickets in hand", f"{10 - wkts_1}", "danger" if (10 - wkts_1) <= 3 else "success"),
+                ])
+                st.markdown(f'<div class="stat-grid">{inn1_cards}</div>', unsafe_allow_html=True)
 
 
 # =============================================================================
@@ -769,7 +770,7 @@ with tab_replay:
             height=380,
             title=f"Live Win-Probability Worm — {summary['chasing_team']} chasing {summary['target']} vs {summary['bowling_team']}",
         )
-        st.plotly_chart(fig_worm, use_container_width=True)
+        st.plotly_chart(fig_worm, width="stretch")
 
         # Turning Points & Player WPA
         turns = top_turning_points(rep_df, n=5)
@@ -782,7 +783,7 @@ with tab_replay:
         turns_disp["ΔWP"] = turns_disp["ΔWP"].map(lambda v: f"{v*100:+.1f} pp")
 
         st.markdown('<div class="section-label">Top 5 Match-Turning Deliveries (by |ΔWP|)</div>', unsafe_allow_html=True)
-        st.dataframe(turns_disp, use_container_width=True, hide_index=True)
+        st.dataframe(turns_disp, width="stretch", hide_index=True)
 
         bat_wpa, bowl_wpa = player_wpa_summary(rep_df)
         w1, w2 = st.columns(2, gap="large")
@@ -793,7 +794,7 @@ with tab_replay:
             b_show["peak_play"] = b_show["peak_play"].map(lambda v: f"{v*100:+.1f} pp")
             st.dataframe(
                 b_show.rename(columns={"batsman": "Batter", "balls": "Balls", "runs": "Runs", "total_wpa": "Total WPA", "peak_play": "Best Ball"}),
-                use_container_width=True, hide_index=True,
+                width="stretch", hide_index=True,
             )
         with w2:
             st.markdown('<div class="section-label">Top Defending Bowlers (Total WPA)</div>', unsafe_allow_html=True)
@@ -802,7 +803,7 @@ with tab_replay:
             bw_show["peak_play"] = bw_show["peak_play"].map(lambda v: f"{v*100:+.1f} pp")
             st.dataframe(
                 bw_show.rename(columns={"bowler": "Bowler", "balls": "Balls", "runs_conceded": "Runs", "wickets": "Wkts", "total_wpa": "Total WPA", "peak_play": "Best Ball"}),
-                use_container_width=True, hide_index=True,
+                width="stretch", hide_index=True,
             )
     except ValueError as exc:
         st.info(f"Match cannot be replayed: {exc}")
@@ -829,42 +830,41 @@ with tab_pre:
     venue = c3.selectbox("Venue", store.venues, key="pre_v")
 
     if team_a == team_b:
-        st.warning("Pick two different teams.")
-        st.stop()
+        st.warning("Pick two different teams to compute a pre-match forecast.")
+    else:
+        feat1 = store.row(team_a, team_b, venue)
+        feat2 = store.row(team_b, team_a, venue)
+        pred_inn1 = float(score_model.predict(feat1.values)[0])
+        pred_inn2 = float(score_model.predict(feat2.values)[0])
+        sigma_r = float(sm["resid_std"])
+        lo1, hi1 = pred_inn1 - 1.282 * sigma_r, pred_inn1 + 1.282 * sigma_r
+        lo2, hi2 = pred_inn2 - 1.282 * sigma_r, pred_inn2 + 1.282 * sigma_r
+        p_a_win = float(win_model.predict_proba(feat1.values)[0, 1])
+        p_b_win = 1.0 - p_a_win
+        winner = team_a if p_a_win >= 0.5 else team_b
+        winner_p = max(p_a_win, p_b_win)
 
-    feat1 = store.row(team_a, team_b, venue)
-    feat2 = store.row(team_b, team_a, venue)
-    pred_inn1 = float(score_model.predict(feat1.values)[0])
-    pred_inn2 = float(score_model.predict(feat2.values)[0])
-    sigma_r = float(sm["resid_std"])
-    lo1, hi1 = pred_inn1 - 1.282 * sigma_r, pred_inn1 + 1.282 * sigma_r
-    lo2, hi2 = pred_inn2 - 1.282 * sigma_r, pred_inn2 + 1.282 * sigma_r
-    p_a_win = float(win_model.predict_proba(feat1.values)[0, 1])
-    p_b_win = 1.0 - p_a_win
-    winner = team_a if p_a_win >= 0.5 else team_b
-    winner_p = max(p_a_win, p_b_win)
-
-    pre_tiles = "".join([
-        glass_metric_tile(f"Innings 1 — {team_a}", f"{pred_inn1:.0f}", f"80% PI: {lo1:.0f} – {hi1:.0f}"),
-        glass_metric_tile(f"Innings 2 — {team_b}", f"{pred_inn2:.0f}", f"80% PI: {lo2:.0f} – {hi2:.0f}"),
-        glass_metric_tile("Pre-Match Edge", winner, f"{winner_p:.1%} win probability"),
-    ])
-    st.markdown(
-        '<div class="section-label" style="margin-top:1.2rem;">Pre-Match Forecast</div>'
-        f'<div class="metric-row">{pre_tiles}</div>'
-        '<div class="predictor-card">'
-        '<div class="predictor-eyebrow">Pre-Match Win Probability (Before Toss & Playing XI)</div>'
-        '<div class="prob-bar" style="margin-top:14px;">'
-        f'<div class="prob-bar-left"  style="width:{p_a_win*100:.1f}%"></div>'
-        f'<div class="prob-bar-right" style="width:{p_b_win*100:.1f}%"></div>'
-        '</div>'
-        '<div class="predictor-versus">'
-        f'<span>{team_a} &nbsp;<strong style="color:var(--ipl-gold)">{p_a_win:.1%}</strong></span>'
-        f'<span>{team_b} &nbsp;<strong style="color:var(--ipl-sky)">{p_b_win:.1%}</strong></span>'
-        '</div>'
-        '</div>',
-        unsafe_allow_html=True,
-    )
+        pre_tiles = "".join([
+            glass_metric_tile(f"Innings 1 — {team_a}", f"{pred_inn1:.0f}", f"80% PI: {lo1:.0f} – {hi1:.0f}"),
+            glass_metric_tile(f"Innings 2 — {team_b}", f"{pred_inn2:.0f}", f"80% PI: {lo2:.0f} – {hi2:.0f}"),
+            glass_metric_tile("Pre-Match Edge", winner, f"{winner_p:.1%} win probability"),
+        ])
+        st.markdown(
+            '<div class="section-label" style="margin-top:1.2rem;">Pre-Match Forecast</div>'
+            f'<div class="metric-row">{pre_tiles}</div>'
+            '<div class="predictor-card">'
+            '<div class="predictor-eyebrow">Pre-Match Win Probability (Before Toss & Playing XI)</div>'
+            '<div class="prob-bar" style="margin-top:14px;">'
+            f'<div class="prob-bar-left"  style="width:{p_a_win*100:.1f}%"></div>'
+            f'<div class="prob-bar-right" style="width:{p_b_win*100:.1f}%"></div>'
+            '</div>'
+            '<div class="predictor-versus">'
+            f'<span>{team_a} &nbsp;<strong style="color:var(--ipl-gold)">{p_a_win:.1%}</strong></span>'
+            f'<span>{team_b} &nbsp;<strong style="color:var(--ipl-sky)">{p_b_win:.1%}</strong></span>'
+            '</div>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
 
     st.info(
         "Honest Temporal Backtest Note: Under strict 2023–2026 walk-forward evaluation (Impact Player era) "
@@ -930,7 +930,7 @@ with tab_hist:
         fig_v.update_xaxes(title="First-Innings Total (runs)")
         fig_v.update_yaxes(title="Matches")
         _plotly_dark_layout(fig_v, height=300, title=f"1st-Innings Score Distribution at {venue}")
-        st.plotly_chart(fig_v, use_container_width=True)
+        st.plotly_chart(fig_v, width="stretch")
 
     # Batter vs. Bowler Matchup Explorer
     st.markdown('<div class="section-label" style="margin-top:1.5rem;">Batter vs. Bowler Head-to-Head Explorer</div>', unsafe_allow_html=True)
@@ -1022,7 +1022,7 @@ This engine also exposes a typed REST API (`uvicorn src.api:app --port 8000`) wi
             "status": "Drift Status",
         }
     )
-    st.dataframe(drift_show, use_container_width=True, hide_index=True)
+    st.dataframe(drift_show, width="stretch", hide_index=True)
 
     trend_df = pd.DataFrame(drift_rep["season_trend"])
     fig_drift = go.Figure()
@@ -1045,7 +1045,7 @@ This engine also exposes a typed REST API (`uvicorn src.api:app --port 8000`) wi
     fig_drift.update_xaxes(title="IPL Season")
     fig_drift.update_yaxes(title="Mean 1st-Innings Runs")
     _plotly_dark_layout(fig_drift, height=300, title="League Scoring Inflation Across IPL Seasons")
-    st.plotly_chart(fig_drift, use_container_width=True)
+    st.plotly_chart(fig_drift, width="stretch")
 
 st.markdown(
     '<div class="app-footer">IPL Match Intelligence · Point-in-time ML pipeline, isotonic calibration, WPA replay & FastAPI serving · '

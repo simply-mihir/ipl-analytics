@@ -32,3 +32,15 @@ jobs:
 
       - name: Verify tests pass after retrain
         run: pytest -v
+
+      - name: Commit and push updated data and models
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/processed/*.parquet models/*.joblib
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(data): sync latest Cricsheet IPL data and retrain models"
+            git push
+          else
+            echo "No new match data detected; skipping commit."
+          fi
