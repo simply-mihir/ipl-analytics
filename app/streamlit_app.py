@@ -1528,6 +1528,7 @@ with tab_card:
 
 st.markdown(
     f'<div class="app-footer">IPL Match Intelligence · data through {meta.get("data_through", "n/a")} · model trained {meta.get("trained_at", "n/a")} · '
-    '<a href="https://github.com/simply-mihir/ipl-analytics" style="color:#F9CD05;text-decoration:none;">GitHub Repository</a></div>',
+    '<a href="https://github.com/simply-mihir/ipl-analytics" style="color:#F9CD05;text-decoration:none;">GitHub</a> · '
+    '<a href="https://simply-mihir-ipl-analytics-api.hf.space/docs" style="color:#F9CD05;text-decoration:none;">Live API docs</a></div>',
     unsafe_allow_html=True,
 )

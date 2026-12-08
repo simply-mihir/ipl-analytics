@@ -7,7 +7,7 @@
 
 **Live ball-by-ball win probability for IPL run chases, a replay engine that scores every delivery by win-probability added (WPA), and a drift monitor for the 2023 Impact Player scoring jump.** Built on 1,193 matches and 283,678 deliveries (2008–2026), evaluated with a strictly chronological hold-out and reported against simple baselines with confidence intervals.
 
-**Try it:** [ipl-analytics-20.streamlit.app](https://ipl-analytics-20.streamlit.app/) · `streamlit run app/streamlit_app.py` · API: `uvicorn src.api:app --port 8000` (docs at `/docs`)
+**Try it:** [ipl-analytics-20.streamlit.app](https://ipl-analytics-20.streamlit.app/) · `streamlit run app/streamlit_app.py` · **Live API:** [simply-mihir-ipl-analytics-api.hf.space/docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take a moment to wake) · locally: `uvicorn src.api:app --port 8000`
 
 ## Headline results (2023+ hold-out, 237 matches, 26,212 chase states)
 
