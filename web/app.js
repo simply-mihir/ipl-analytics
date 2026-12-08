@@ -160,11 +160,11 @@
     const top = d.slice(0, 3), mx = Math.max(0.01, ...top.map((x) => Math.abs(x.contribution)));
     $("drivers").innerHTML = top.map((x) => {
       const n = Math.max(1, Math.round((Math.abs(x.contribution) / mx) * 4));
-      return `<div><div class="sh"><span>${esc(x.feature)}</span><span>${x.contribution >= 0 ? "+" : ""}${(x.contribution * 100).toFixed(1)} percentage points</span></div><div class="sb">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? "on" : ""} ${x.contribution < 0 ? "neg" : ""}"></i>`).join("")}</div></div>`;
+      return `<div><div class="sh"><span>${esc(fname(x.feature))}</span><span>${x.contribution >= 0 ? "+" : ""}${(x.contribution * 100).toFixed(1)} percentage points</span></div><div class="sb">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? "on" : ""} ${x.contribution < 0 ? "neg" : ""}"></i>`).join("")}</div></div>`;
     }).join("");
     if (top.length) {
       const lead = top[0];
-      $("ins-title").textContent = `${lead.feature} moves ${abbr(s.chase)}'s chance the most (${lead.contribution >= 0 ? "+" : ""}${(lead.contribution * 100).toFixed(0)} percentage points vs a par chase).`;
+      $("ins-title").textContent = `${fname(lead.feature)} moves ${abbr(s.chase)}'s chance the most (${lead.contribution >= 0 ? "+" : ""}${(lead.contribution * 100).toFixed(0)} percentage points vs a par chase).`;
     }
   }
 
@@ -391,6 +391,7 @@
     if (!Q.get("tg")) return null;
     return { chase: Q.get("c"), bowl: Q.get("b"), venue: Q.get("v"), target: +Q.get("tg"), over: +Q.get("ov") || 0, ball: +Q.get("bl") || 0, score: +Q.get("sc") || 0, wkts: +Q.get("wk") || 0 };
   }
+  const fname = (f) => String(f).replace(/\b(\d+(?:\.\d+)?) ov\b/g, "$1 overs").replace(/\bpp\b/g, "percentage points");
   function showTab(id) {
     document.querySelectorAll("[data-tab]").forEach((p) => { p.hidden = p.dataset.tab !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => { const on = b.dataset.go === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
