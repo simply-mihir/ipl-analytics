@@ -103,8 +103,8 @@
       <div class="note-box"><b>AI forecast</b> · Positive WPA helped the chasing side. Demo matches are the most dramatic held-out (2023+) chases.</div></div>
   </div>
   <div class="row">
-    <div class="g card rv f1"><div class="ct">Batters <small>WPA, pp</small></div><div id="rp-bat" class="bars"></div></div>
-    <div class="g card rv f1"><div class="ct">Bowlers <small>WPA, pp</small></div><div id="rp-bowl" class="bars"></div></div>
+    <div class="g card rv f1"><div class="ct">Batters <small>WPA, percentage points</small></div><div id="rp-bat" class="bars"></div></div>
+    <div class="g card rv f1"><div class="ct">Bowlers <small>WPA, percentage points</small></div><div id="rp-bowl" class="bars"></div></div>
   </div>
 </section>
 
@@ -137,7 +137,7 @@
 <section class="tab" data-tab="phases" id="tab-phases" hidden>
   <div class="seg" id="ph-era"><button data-era="new" class="on">2023+ (Impact Player era)</button><button data-era="old">Before 2023</button></div>
   <div id="ph-cards" class="kcards"></div>
-  <div class="g card rv"><div class="ct">Impact Player era drift (PSI)</div><div class="k">PSI above 0.25 is a significant shift in per-innings scoring</div><div id="ph-drift" class="tiles"></div><p class="note" id="ph-note"></p></div>
+  <div class="g card rv"><div class="ct">Impact Player era drift (Population Stability Index)</div><div class="k">A Population Stability Index above 0.25 is a significant shift in per-innings scoring</div><div id="ph-drift" class="tiles"></div><p class="note" id="ph-note"></p></div>
 </section>
 
 <!-- MATCHUPS -->
@@ -160,8 +160,8 @@
   <div id="p-out" class="kcards" aria-live="polite"></div>
   <div class="row">
     <div class="g card rv f1"><div class="k">Pre-match win probability</div><div class="bigno">50.2%</div><span class="pl dn">no signal</span><p class="k para">CI 43.9–56.1 against a 49.4% base rate. Franchise and venue alone do not predict winners.</p></div>
-    <div class="g card rv f1"><div class="k">Pre-match 1st-innings score</div><div class="bigno">RMSE 35.7</div><span class="pl nu">rolling league par</span><p class="k para">No learned model beat the par benchmark on validation, so none ships.</p></div>
-    <div class="g card rv f1"><div class="k">Live 1st-innings projection</div><div class="bigno">RMSE 24.9</div><span class="pl up">vs 32.6 run-rate</span><p class="k para">R² 0.49, CI 22.8–26.8 runs.</p></div>
+    <div class="g card rv f1"><div class="k">Pre-match 1st-innings score</div><div class="bigno">Average error 35.7 runs</div><span class="pl nu">rolling league par</span><p class="k para">No learned model beat the par benchmark on validation, so none ships.</p></div>
+    <div class="g card rv f1"><div class="k">Live 1st-innings projection</div><div class="bigno">Average error 24.9 runs</div><span class="pl up">vs 32.6 run-rate</span><p class="k para">R² 0.49, 95% confidence interval 22.8–26.8 runs.</p></div>
   </div>
 </section>
 
@@ -171,7 +171,7 @@
   <div class="g card rv"><div class="ct">Live accuracy by chase stage</div><div id="mc-stages" class="bars"></div></div>
   <div class="row">
     <div class="g card rv f1"><div class="ct">What I learned the hard way</div><div class="lessons"><div>Random splits and global Elo inflated pre-match accuracy to about 67%; the true level is about 50%.</div><div>The early boosted model looked like it needed calibration. That was an artefact of a leaky validation split.</div><div>A 2 KB logistic regression beat a 9.6 MB boosted ensemble on log-loss.</div></div></div>
-    <div class="g card rv f1 insight"><div class="ins-h">&#10022; Negative result</div><div class="ins-t">Adding batter and bowler identities gave no reliable gain.</div><p class="ins-p">Paired log-loss difference −0.001 (95% CI −0.005 to +0.002), so the simpler chase-state model stays.</p></div>
+    <div class="g card rv f1 insight"><div class="ins-h">&#10022; Negative result</div><div class="ins-t">Adding batter and bowler identities gave no reliable gain.</div><p class="ins-p">Paired log-loss (prediction error) difference −0.001 (95% confidence interval −0.005 to +0.002), so the simpler chase-state model stays.</p></div>
   </div>
 </section>
 </main>

@@ -212,3 +212,10 @@ abbr[data-tip].r::after{left:auto;right:0}
 .legend-tip{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:6px 12px;border-radius:99px;font-size:12px;font-weight:500;color:var(--t2);text-decoration:none;background:color-mix(in srgb,var(--l) 8%,transparent);border:1px solid color-mix(in srgb,var(--l) 18%,transparent);transition:background .2s}
 .legend-tip:hover{background:color-mix(in srgb,var(--l) 16%,transparent)}
 #legend{scroll-margin-top:80px}html{scroll-behavior:smooth}
+
+.legend-tip{position:relative;font-size:13px;font-weight:600;color:var(--t1);animation:lgBlink 1.6s ease-in-out infinite}
+.legend-tip span{animation:lgPing 1.6s ease-in-out infinite}
+@keyframes lgBlink{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--h1) 55%,transparent);background:color-mix(in srgb,var(--h1) 12%,transparent);border-color:color-mix(in srgb,var(--h1) 35%,transparent)}
+50%{box-shadow:0 0 0 9px transparent;background:color-mix(in srgb,var(--h1) 38%,transparent);border-color:var(--h1)}}
+@keyframes lgPing{0%,100%{transform:scale(1)}50%{transform:scale(1.35)}}
+@media(prefers-reduced-motion:reduce){.legend-tip,.legend-tip span{animation:none}}

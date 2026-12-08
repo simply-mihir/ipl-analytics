@@ -43,7 +43,7 @@
   ];
   const PRESETS = [
     { name: "Last-over thriller (18 off 6)", chase: "Royal Challengers Bengaluru", bowl: "Chennai Super Kings", venue: "M Chinnaswamy Stadium", target: 204, over: 19, ball: 0, score: 186, wkts: 5 },
-    { name: "Wankhede cruise (134/3 in 14 ov)", chase: "Mumbai Indians", bowl: "Chennai Super Kings", venue: "Wankhede Stadium", target: 186, over: 14, ball: 0, score: 134, wkts: 3 },
+    { name: "Wankhede cruise (134/3 after 14 overs)", chase: "Mumbai Indians", bowl: "Chennai Super Kings", venue: "Wankhede Stadium", target: 186, over: 14, ball: 0, score: 134, wkts: 3 },
     { name: "Chepauk collapse (94/6 chasing 172)", chase: "Kolkata Knight Riders", bowl: "Chennai Super Kings", venue: "MA Chidambaram Stadium", target: 172, over: 13, ball: 2, score: 94, wkts: 6 },
   ];
   const NB_CLASSES = [
@@ -143,7 +143,7 @@
     $("scoreline").innerHTML =
       `<span class="tag" style="background:${c}">${esc(abbr(s.chase))}</span>` +
       `<span class="big">${s.score}/${s.wkts}</span>` +
-      `<span class="meta">(${s.over}.${s.ball} ov · target ${s.target})</span>` +
+      `<span class="meta">(${s.over}.${s.ball} overs · target ${s.target})</span>` +
       `<span class="need">${esc(abbr(s.chase))} need ${cs.runs_to_win} off ${cs.balls_remaining}</span>`;
     $("pl-left").textContent = `${abbr(s.chase)} ${pct(left)}`;
     $("pl-right").textContent = `${pct(right)} ${abbr(s.bowl)}`;
@@ -160,11 +160,11 @@
     const top = d.slice(0, 3), mx = Math.max(0.01, ...top.map((x) => Math.abs(x.contribution)));
     $("drivers").innerHTML = top.map((x) => {
       const n = Math.max(1, Math.round((Math.abs(x.contribution) / mx) * 4));
-      return `<div><div class="sh"><span>${esc(x.feature)}</span><span>${x.contribution >= 0 ? "+" : ""}${(x.contribution * 100).toFixed(1)} pp</span></div><div class="sb">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? "on" : ""} ${x.contribution < 0 ? "neg" : ""}"></i>`).join("")}</div></div>`;
+      return `<div><div class="sh"><span>${esc(x.feature)}</span><span>${x.contribution >= 0 ? "+" : ""}${(x.contribution * 100).toFixed(1)} percentage points</span></div><div class="sb">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? "on" : ""} ${x.contribution < 0 ? "neg" : ""}"></i>`).join("")}</div></div>`;
     }).join("");
     if (top.length) {
       const lead = top[0];
-      $("ins-title").textContent = `${lead.feature} moves ${abbr(s.chase)}'s chance the most (${lead.contribution >= 0 ? "+" : ""}${(lead.contribution * 100).toFixed(0)} pp vs a par chase).`;
+      $("ins-title").textContent = `${lead.feature} moves ${abbr(s.chase)}'s chance the most (${lead.contribution >= 0 ? "+" : ""}${(lead.contribution * 100).toFixed(0)} percentage points vs a par chase).`;
     }
   }
 
@@ -199,10 +199,10 @@
       let g = ""; const filled = Math.round(L.accuracy * 30);
       for (let i = 0; i < 30; i++) { const a = Math.PI * (1 - i / 29), cx = Math.cos(a), sy = Math.sin(a);
         g += `<line x1="${(100 + cx * 62).toFixed(1)}" y1="${(100 - sy * 62).toFixed(1)}" x2="${(100 + cx * 84).toFixed(1)}" y2="${(100 - sy * 84).toFixed(1)}" stroke="${i < filled ? (i < 10 ? "var(--l2)" : "var(--a)") : "rgba(255,255,255,.14)"}" stroke-width="7" stroke-linecap="round"/>`; }
-      const ci = L.ci95 && L.ci95.accuracy ? `CI ${(L.ci95.accuracy[0] * 100).toFixed(1)}–${(L.ci95.accuracy[1] * 100).toFixed(1)}` : "";
+      const ci = L.ci95 && L.ci95.accuracy ? `95% confidence interval ${(L.ci95.accuracy[0] * 100).toFixed(1)}–${(L.ci95.accuracy[1] * 100).toFixed(1)}` : "";
       $("gauge").innerHTML = g + `<text x="100" y="96" text-anchor="middle" font-size="30" font-weight="800" fill="#fff">${(L.accuracy * 100).toFixed(1)}</text><text x="100" y="114" text-anchor="middle" font-size="11" fill="#9ea4b8">${ci}</text>`;
       $("gauge-sub").textContent = `Hold-out accuracy ${(L.accuracy * 100).toFixed(1)}%`;
-      $("gauge-pills").innerHTML = `<span class="pl nu">Brier ${L.brier_score.toFixed(3)}</span><span class="pl up">ECE ${L.ece.toFixed(3)}</span>`;
+      $("gauge-pills").innerHTML = `<span class="pl nu">Brier ${L.brier_score.toFixed(3)}</span><span class="pl up">Calibration error ${L.ece.toFixed(3)}</span>`;
       const base = Object.entries(L.baselines || {}).find(([k]) => k.startsWith("Logistic"));
       if (base) $("base-bars").innerHTML = baseBar("Chase-state logistic (shipped)", L.log_loss.toFixed(3), 0.9, "linear-gradient(90deg,var(--a),var(--l2))") + baseBar("4-variable logistic", base[1].log_loss.toFixed(3), 0.95, "rgba(255,255,255,.35)");
       const nb = m.nextball || {};
@@ -473,7 +473,7 @@
 
   /* ---- replay ---- */
   const rp = { inited: false, data: null, idx: 0, timer: null };
-  const fmtPP = (v) => (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + " pp";
+  const fmtPP = (v) => (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + " percentage points";
   async function initReplay() {
     if (rp.inited) return; rp.inited = true;
     try {
@@ -517,7 +517,7 @@
       const s = d.summary, c = color(s.chasing_team);
       $("rp-summary").innerHTML = `<span class="tag" style="background:${c}">${esc(abbr(s.chasing_team))}</span><span class="big">${s.final_score}/${s.final_wickets}</span><span class="meta">chasing ${s.target} vs ${esc(abbr(s.bowling_team))} · ${esc(s.venue)} · ${esc(s.date.slice(0, 10))}</span><span class="need">${s.chasing_won ? esc(abbr(s.chasing_team)) + " won" : esc(abbr(s.bowling_team)) + " won"} · max swing ${(s.max_swing * 100).toFixed(0)} pp</span>`;
       $("rp-slider").max = d.timeline.length - 1; $("rp-slider").value = 0;
-      $("rp-turns").innerHTML = d.turning_points.map((t) => `<div class="tp"><b>${esc(t.over_label)} ov</b><span class="d">${esc(t.event)}<br><small>${t.cum_runs}/${t.cum_wkts}</small></span><span class="w ${t.wpa >= 0 ? "up" : "dn"}">${fmtPP(t.wpa)}</span></div>`).join("");
+      $("rp-turns").innerHTML = d.turning_points.map((t) => `<div class="tp"><b>${esc(t.over_label)} overs</b><span class="d">${esc(t.event)}<br><small>${t.cum_runs}/${t.cum_wkts}</small></span><span class="w ${t.wpa >= 0 ? "up" : "dn"}">${fmtPP(t.wpa)}</span></div>`).join("");
       const top = (rows, key) => { const mx = Math.max(0.01, ...rows.map((r) => Math.abs(r.total_wpa))); return rows.map((r) => barRow(r[key], r.total_wpa, fmtPP(r.total_wpa), mx, "", true)).join(""); };
       $("rp-bat").innerHTML = top(d.top_batters_wpa, "batsman"); $("rp-bowl").innerHTML = top(d.top_bowlers_wpa, "bowler");
       drawReplay();
@@ -537,8 +537,8 @@
       `<polygon points="${X(0)},${Y(0)} ${pts.join(" ")} ${X(n - 1)},${Y(0)}" fill="url(#rpg)"/><polyline points="${pts.join(" ")}" fill="none" stroke="var(--l2)" stroke-width="2.5" stroke-linejoin="round"/>` +
       `<line x1="${cx}" y1="${py}" x2="${cx}" y2="${H - py}" stroke="#fff" stroke-opacity=".4" stroke-dasharray="3 4"/><circle cx="${cx}" cy="${cy}" r="6" fill="#fff" stroke="var(--a)" stroke-width="3"/>`;
     $("rp-slider").value = rp.idx;
-    $("rp-ball").textContent = `${cur.over_label} ov`;
-    $("rp-event").innerHTML = `<b>${esc(cur.over_label)} ov · ${cur.cum_runs}/${cur.cum_wkts} · ${(cur.p_chase * 100).toFixed(1)}% to ${esc(abbr(d.summary.chasing_team))}</b>${esc(cur.event)} (${fmtPP(cur.wpa)})`;
+    $("rp-ball").textContent = `${cur.over_label} overs`;
+    $("rp-event").innerHTML = `<b>${esc(cur.over_label)} overs · ${cur.cum_runs}/${cur.cum_wkts} · ${(cur.p_chase * 100).toFixed(1)}% to ${esc(abbr(d.summary.chasing_team))}</b>${esc(cur.event)} (${fmtPP(cur.wpa)})`;
   }
 
   /* ---- matchups ---- */
@@ -575,7 +575,7 @@
       $("m-cards").innerHTML = kc("Runs (balls)", `${r.runs} (${r.balls})`, `${r.boundaries} boundaries`) + kc("Strike rate", r.strike_rate, "runs per 100 balls", r.strike_rate >= 130 ? "up" : "") +
         kc("Dismissals", r.dismissals, r.dismissals ? (r.runs / r.dismissals).toFixed(1) + " runs per dismissal" : "never out", r.dismissals >= 3 ? "dn" : "") + kc("Dot balls", r.dot_pct + "%", "scoring 0 runs");
       const mx = Math.max(150, ...r.phases.map((p) => p.sr));
-      $("m-phase").innerHTML = r.phases.map((p) => barRow(p.phase, p.sr, `SR ${p.sr} (${p.runs}r/${p.balls}b, ${p.wkts}w)`, mx, "var(--l)", false)).join("");
+      $("m-phase").innerHTML = r.phases.map((p) => barRow(p.phase, p.sr, `Strike rate ${p.sr} (${p.runs} runs, ${p.balls} balls, ${p.wkts} wickets)`, mx, "var(--l)", false)).join("");
     } catch (e) { $("m-cards").innerHTML = `<p class="err-msg">${esc(e.message.startsWith("404") ? `No IPL deliveries between ${bat} and ${bowl}. Check the spelling (e.g. "V Kohli").` : e.message)}</p>`; $("m-phase").innerHTML = ""; }
   }
 
@@ -605,10 +605,10 @@
       const m = await call("/v1/model-card"); cardLoaded = true;
       const L = m.live, base = Object.entries(L.baselines || {}).find(([k]) => k.startsWith("Logistic"));
       const kc = (t, val, pill, cls) => `<div class="kc"><div class="t"><span>${t}</span></div><b>${val}</b><span class="pl ${cls || ""}">${pill}</span></div>`;
-      const ci = L.ci95 && L.ci95.accuracy ? `CI ${(L.ci95.accuracy[0] * 100).toFixed(1)}–${(L.ci95.accuracy[1] * 100).toFixed(1)}` : "";
+      const ci = L.ci95 && L.ci95.accuracy ? `95% confidence interval ${(L.ci95.accuracy[0] * 100).toFixed(1)}–${(L.ci95.accuracy[1] * 100).toFixed(1)}` : "";
       $("mc-cards").innerHTML = kc("Live accuracy", pct(L.accuracy), ci || `${L.n_test_matches} matches`, "up") + kc("Log-loss", L.log_loss.toFixed(3), base ? `baseline ${base[1].log_loss.toFixed(3)}` : "", "up") +
-        kc("Brier / ECE", `${L.brier_score.toFixed(3)}`, `ECE ${L.ece.toFixed(3)} (calibration)`) + kc("ROC-AUC", L.roc_auc.toFixed(3), `${L.n_test_matches} hold-out matches`) +
-        kc("1st-innings RMSE", m.first_innings.rmse.toFixed(1), `vs ${m.first_innings.baseline_rmse.toFixed(1)} run-rate baseline`, "up");
+        kc("Brier score / calibration", `${L.brier_score.toFixed(3)}`, `Calibration error ${L.ece.toFixed(3)}`) + kc("ROC-AUC (ranking quality)", L.roc_auc.toFixed(3), `${L.n_test_matches} hold-out matches`) +
+        kc("1st-innings average error", m.first_innings.rmse.toFixed(1), `vs ${m.first_innings.baseline_rmse.toFixed(1)} run-rate baseline`, "up");
       $("mc-stages").innerHTML = Object.entries(m.stages).map(([k, v]) => barRow(`Overs ${k}`, v.accuracy, `${pct(v.accuracy, 1)} (n=${v.n_balls})`, 1, "var(--l)", false)).join("");
     } catch (e) { $("mc-cards").innerHTML = `<p class="err-msg">Could not load the model card (${esc(e.message)}).</p>`; }
   }
