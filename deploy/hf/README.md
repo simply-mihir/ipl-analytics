@@ -3,8 +3,10 @@ title: IPL Analytics API
 emoji: 🏏
 colorFrom: yellow
 colorTo: blue
-sdk: docker
-app_port: 7860
+sdk: gradio
+sdk_version: 5.49.1
+app_file: app.py
+python_version: "3.12"
 pinned: false
 license: mit
 short_description: Live IPL win-probability, forecasting and drift API

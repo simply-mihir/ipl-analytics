@@ -19,7 +19,7 @@ jobs:
           mkdir -p bundle/data
           cp -r src models bundle/
           cp -r data/processed bundle/data/processed
-          cp deploy/hf/Dockerfile deploy/hf/requirements.txt deploy/hf/README.md bundle/
+          cp deploy/hf/app.py deploy/hf/requirements.txt deploy/hf/README.md bundle/
 
       - name: Push bundle to the Space
         env:
