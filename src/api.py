@@ -12,6 +12,10 @@ Endpoints:
   GET  /v1/players/impact          - Batter / bowler win-probability-added leaderboards
   GET  /v1/analytics/phases        - Powerplay / middle / death scoring by era
   GET  /v1/matches/{match_id}/replay - Ball-by-ball replay + Win Probability Added (WPA)
+  GET  /v1/matches                 - Completed matches for a season (id, date, teams, venue); /v1/matches/demo = dramatic held-out chases
+  GET  /v1/analytics/h2h           - Franchise head-to-head + venue scoring profile
+  GET  /v1/analytics/matchup       - Batter vs bowler record with phase breakdown
+  GET  /v1/model-card              - Headline hold-out metrics, baselines and stage accuracy
 
 Run locally:
     uvicorn src.api:app --reload --port 8000
@@ -31,7 +35,7 @@ import joblib
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from .data_loader import load_processed_or_build
+from .data_loader import is_true_wicket, load_processed_or_build
 from .live_features import (
     FIRST_INNINGS_LIVE_COLS,
     LIVE_FEATURE_COLS,
@@ -404,7 +408,7 @@ def get_match_replay(match_id: int, top_n: int = Query(5, ge=1, le=50)):
         "turning_points": turns.to_dict(orient="records"),
         "top_batters_wpa": bat_wpa.head(5).to_dict(orient="records"),
         "top_bowlers_wpa": bowl_wpa.head(5).to_dict(orient="records"),
-        "timeline": df[["over_label", "over_decimal", "cum_runs", "cum_wkts", "p_chase", "wpa"]].to_dict(orient="records"),
+        "timeline": df[["over_label", "over_decimal", "cum_runs", "cum_wkts", "p_chase", "wpa", "event"]].to_dict(orient="records"),
     }
 
 
@@ -496,6 +500,84 @@ def players_impact(
     agg["wpa_per_100_balls"] = 100.0 * agg["total_wpa"] / agg["balls"].clip(lower=1)
     return {"role": role, "season": season, "heldout_only": heldout_only,
             "players": agg.round(4).to_dict(orient="records")}
+
+
+@app.get("/v1/matches/demo")
+def demo_matches():
+    """The most dramatic held-out chases (ranked at training time) for one-click replays."""
+    return {"matches": _artifacts()["metrics"].get("dramatic_matches", [])}
+
+
+@app.get("/v1/matches")
+def list_matches(season: int = Query(..., ge=2007, le=2100)):
+    """Completed matches in a season, newest first (for the replay picker)."""
+    m = _artifacts()["matches"].dropna(subset=["winner", "season"])
+    m = m[m["season"].astype(int) == season].sort_values(["date", "id"], ascending=False)
+    rows = [{"match_id": int(r["id"]), "date": str(r["date"])[:10], "team1": r["team1"], "team2": r["team2"], "venue": r["venue"]}
+            for _, r in m.iterrows()]
+    seasons = sorted(_artifacts()["matches"]["season"].dropna().astype(int).unique().tolist(), reverse=True)
+    return {"season": season, "seasons": seasons, "matches": rows}
+
+
+@app.get("/v1/analytics/h2h")
+def head_to_head(team_a: str, team_b: str, venue: str):
+    """Head-to-head record between two franchises plus the venue's first-innings scoring profile."""
+    art = _artifacts()
+    _validate_names(art, teams=[team_a, team_b], venue=venue)
+    m = art["matches"]
+    h = m[((m["team1"] == team_a) & (m["team2"] == team_b)) | ((m["team1"] == team_b) & (m["team2"] == team_a))].dropna(subset=["winner"])
+    out = {"team_a": team_a, "team_b": team_b, "matches": int(len(h)),
+           "wins_a": int((h["winner"] == team_a).sum()), "wins_b": int((h["winner"] == team_b).sum())}
+    v = art["innings"]
+    v = v[(v["venue"] == venue) & (v["inning"] == 1)]["innings_total"]
+    out["venue"] = {"name": venue, "matches": int(len(v)),
+                    "mean": round(float(v.mean()), 1) if len(v) else None,
+                    "std": round(float(v.std()), 1) if len(v) > 1 else None}
+    if len(v):
+        counts, edges = pd.cut(v, bins=12, retbins=True)
+        vc = counts.value_counts(sort=False)
+        out["venue"]["histogram"] = [{"lo": round(float(e0), 0), "hi": round(float(e1), 0), "n": int(n)}
+                                     for e0, e1, n in zip(edges[:-1], edges[1:], vc.values)]
+    return out
+
+
+@app.get("/v1/analytics/matchup")
+def matchup(batter: str, bowler: str):
+    """Batter-vs-bowler record over every IPL delivery, with a powerplay/middle/death split."""
+    d = _artifacts()["deliveries"]
+    mu = d[(d["batsman"] == batter) & (d["bowler"] == bowler)].copy()
+    if mu.empty:
+        raise HTTPException(status_code=404, detail=f"No deliveries found for {batter} against {bowler}.")
+    mu["_wkt"] = is_true_wicket(mu).astype(int)
+    legal = mu["valid_ball"].astype(bool) if "valid_ball" in mu.columns else pd.Series(True, index=mu.index)
+    balls = int(legal.sum())
+    runs = int(mu["batsman_runs"].sum())
+    wk = int(mu["_wkt"].sum())
+    mu["phase"] = pd.cut(mu["over"], bins=[-1, 5, 14, 25], labels=["Powerplay (1-6)", "Middle (7-15)", "Death (16-20)"])
+    mu["_legal"] = legal.astype(int)
+    ph = mu.groupby("phase", observed=False).agg(balls=("_legal", "sum"), runs=("batsman_runs", "sum"), wkts=("_wkt", "sum")).reset_index()
+    ph["sr"] = (100.0 * ph["runs"] / ph["balls"].where(ph["balls"] > 0)).fillna(0.0).round(1)
+    ph["phase"] = ph["phase"].astype(str)
+    return {"batter": batter, "bowler": bowler, "balls": balls, "runs": runs, "dismissals": wk,
+            "strike_rate": round(100.0 * runs / max(balls, 1), 1),
+            "boundaries": int(mu["batsman_runs"].isin([4, 6]).sum()),
+            "dot_pct": round(100.0 * float((mu["total_runs"] == 0).mean()), 1),
+            "phases": ph.to_dict(orient="records")}
+
+
+@app.get("/v1/model-card")
+def model_card():
+    """Headline hold-out metrics for the live model, baselines and per-stage accuracy."""
+    m = _artifacts()["metrics"]
+    lm = m["live_winprob_model"]
+    stages = lm.get("accuracy_by_stage") or {}
+    return {
+        "live": {k: lm.get(k) for k in ("accuracy", "roc_auc", "log_loss", "brier_score", "ece", "n_test_matches", "n_test_balls", "ci95", "baselines")},
+        "stages": stages,
+        "first_innings": {k: m["first_innings_score_model"].get(k) for k in ("rmse", "rmse_ci95", "r2", "baseline_name", "baseline_rmse")},
+        "nextball": {k: v for k, v in m.get("nextball_model", {}).items() if isinstance(v, (int, float, str))},
+        "player_aware_live": {"verdict": m.get("player_aware_live", {}).get("verdict")},
+    }
 
 
 @lru_cache(maxsize=1)

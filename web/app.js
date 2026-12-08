@@ -50,6 +50,7 @@
     ["four", "Four", "#10b981"], ["six", "Six", "#f9cd05"], ["wicket", "Wicket", "#ef4444"],
   ];
 
+  let apiUp; const whenReady = new Promise((r) => { apiUp = r; });
   const $ = (id) => document.getElementById(id);
   const el = {
     status: $("status"), statusText: $("status-text"), chase: $("chase"), bowl: $("bowl"), venue: $("venue"),
@@ -248,12 +249,16 @@
     document.querySelectorAll("#tabs button").forEach((b) => { const on = b.dataset.go === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     document.querySelectorAll("[data-tab]:not([hidden])").forEach(observe);
     if (id === "phases") loadPhases();
+    if (id === "replay") initReplay();
+    if (id === "match") initMatch();
+    if (id === "pre") loadPre();
+    if (id === "card") loadCard();
     try { history.replaceState(null, "", "#" + id); } catch (_) {}
   }
   let io = null;
   function observe(n) {
     if (!("IntersectionObserver" in window)) { n.classList.add("in"); return; }
-    if (!io) io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.08 });
+    if (!io) io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0, rootMargin: "0px 0px -6% 0px" });
     io.observe(n);
   }
   let phasesLoaded = false, phaseData = null, phaseEra = "new";
@@ -272,7 +277,7 @@
   }
   async function loadPhases() {
     if (phasesLoaded) return;
-    try { phaseData = await call("/v1/analytics/phases"); phasesLoaded = true; renderPhases(); }
+    try { await whenReady; phaseData = await call("/v1/analytics/phases"); phasesLoaded = true; renderPhases(); }
     catch (e) { $("ph-cards").innerHTML = `<p class="err-msg">Could not load phase analytics (${esc(e.message)}).</p>`; }
   }
   function setupChrome() {
@@ -303,10 +308,158 @@
       try { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; } catch (_) { b.textContent = "Copy the address bar"; }
       setTimeout(() => { b.textContent = "Share report"; }, 2000);
     });
-    const root = document.documentElement;
-    const onScroll = () => root.style.setProperty("--sp", Math.min(1, window.scrollY / 420).toFixed(3));
-    window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+    const hero = document.querySelector(".hero"), blobs = document.querySelectorAll(".blob");
+    let ticking = false;
+    const frame = () => {
+      ticking = false;
+      const y = window.scrollY, p = Math.min(1, y / 420);
+      if (hero) { hero.style.transform = `translateY(${(-40 * p).toFixed(1)}px) scale(${(1 - 0.12 * p).toFixed(3)})`; hero.style.opacity = (1 - 1.2 * p).toFixed(3); }
+      blobs.forEach((b, i) => { b.style.transform = `translate3d(0,${(-y * (0.25 + i * 0.15)).toFixed(1)}px,0)`; });
+    };
+    window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } }, { passive: true }); frame();
     document.querySelectorAll("#deeper,.rv").forEach((n) => { if (!n.closest("[hidden]")) observe(n); });
+  }
+
+  /* ---- replay ---- */
+  const rp = { inited: false, data: null, idx: 0, timer: null };
+  const fmtPP = (v) => (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + " pp";
+  async function initReplay() {
+    if (rp.inited) return; rp.inited = true;
+    try {
+      await whenReady;
+      const demo = (await call("/v1/matches/demo")).matches;
+      $("rp-demo").innerHTML = demo.map((m) => `<button type="button" data-id="${m.match_id}" data-season="${m.season}">${esc(m.label)}</button>`).join("");
+      $("rp-demo").addEventListener("click", async (e) => {
+        const b = e.target.closest("button"); if (!b) return;
+        await loadSeason(+b.dataset.season, +b.dataset.id); loadReplay(+b.dataset.id);
+      });
+      $("rp-season").addEventListener("change", () => loadSeason(+$("rp-season").value));
+      $("rp-match").addEventListener("change", () => loadReplay(+$("rp-match").value));
+      $("rp-slider").addEventListener("input", () => { stopPlay(); rp.idx = +$("rp-slider").value; drawReplay(); });
+      $("rp-play").addEventListener("click", togglePlay);
+      const first = demo[0];
+      await loadSeason(first ? first.season : 2025, first ? first.match_id : null);
+      if (first) loadReplay(first.match_id);
+    } catch (e) { $("rp-event").textContent = `Could not load replay data (${e.message}).`; rp.inited = false; }
+  }
+  async function loadSeason(season, pickId) {
+    const r = await call(`/v1/matches?season=${season}`);
+    $("rp-season").innerHTML = r.seasons.map((x) => `<option value="${x}"${x === season ? " selected" : ""}>${x}</option>`).join("");
+    $("rp-match").innerHTML = r.matches.map((m) => `<option value="${m.match_id}">${esc(m.date)} · ${esc(abbr(m.team1))} vs ${esc(abbr(m.team2))} (${esc(m.venue)})</option>`).join("");
+    if (pickId) $("rp-match").value = String(pickId);
+    else if (r.matches.length) loadReplay(r.matches[0].match_id);
+  }
+  function stopPlay() { clearInterval(rp.timer); rp.timer = null; $("rp-play").innerHTML = "&#9654; Play"; }
+  function togglePlay() {
+    if (rp.timer) return stopPlay();
+    if (!rp.data) return;
+    const n = rp.data.timeline.length;
+    if (rp.idx >= n - 1) rp.idx = 0;
+    $("rp-play").innerHTML = "&#10074;&#10074; Pause";
+    rp.timer = setInterval(() => { rp.idx++; if (rp.idx >= n - 1) { rp.idx = n - 1; stopPlay(); } drawReplay(); }, 140);
+  }
+  async function loadReplay(id) {
+    stopPlay(); const box = $("tab-replay"); box.classList.add("skel");
+    try {
+      const d = await call(`/v1/matches/${id}/replay?top_n=5`);
+      rp.data = d; rp.idx = 0;
+      const s = d.summary, c = color(s.chasing_team);
+      $("rp-summary").innerHTML = `<span class="tag" style="background:${c}">${esc(abbr(s.chasing_team))}</span><span class="big">${s.final_score}/${s.final_wickets}</span><span class="meta">chasing ${s.target} vs ${esc(abbr(s.bowling_team))} · ${esc(s.venue)} · ${esc(s.date.slice(0, 10))}</span><span class="need">${s.chasing_won ? esc(abbr(s.chasing_team)) + " won" : esc(abbr(s.bowling_team)) + " won"} · max swing ${(s.max_swing * 100).toFixed(0)} pp</span>`;
+      $("rp-slider").max = d.timeline.length - 1; $("rp-slider").value = 0;
+      $("rp-turns").innerHTML = d.turning_points.map((t) => `<div class="tp"><b>${esc(t.over_label)} ov</b><span class="d">${esc(t.event)}<br><small>${t.cum_runs}/${t.cum_wkts}</small></span><span class="w ${t.wpa >= 0 ? "up" : "dn"}">${fmtPP(t.wpa)}</span></div>`).join("");
+      const top = (rows, key) => { const mx = Math.max(0.01, ...rows.map((r) => Math.abs(r.total_wpa))); return rows.map((r) => barRow(r[key], r.total_wpa, fmtPP(r.total_wpa), mx, "", true)).join(""); };
+      $("rp-bat").innerHTML = top(d.top_batters_wpa, "batsman"); $("rp-bowl").innerHTML = top(d.top_bowlers_wpa, "bowler");
+      drawReplay();
+    } catch (e) { $("rp-event").textContent = `Could not replay this match (${e.message}).`; }
+    finally { box.classList.remove("skel"); }
+  }
+  function drawReplay() {
+    const d = rp.data; if (!d) return;
+    const t = d.timeline, n = t.length, W = 700, H = 240, px = 36, py = 14;
+    const X = (i) => px + (i / Math.max(1, n - 1)) * (W - px - 8), Y = (p) => py + (1 - p) * (H - py * 2);
+    const pts = t.map((r, i) => `${X(i).toFixed(1)},${Y(r.p_chase).toFixed(1)}`);
+    const cur = t[rp.idx], cx = X(rp.idx), cy = Y(cur.p_chase);
+    $("rp-chart").innerHTML =
+      `<defs><linearGradient id="rpg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--l)" stop-opacity=".5"/><stop offset="1" stop-color="var(--l)" stop-opacity="0"/></linearGradient></defs>` +
+      `<g stroke="rgba(255,255,255,.12)"><line x1="${px}" y1="${Y(1)}" x2="${W - 8}" y2="${Y(1)}"/><line x1="${px}" y1="${Y(0.5)}" x2="${W - 8}" y2="${Y(0.5)}" stroke-dasharray="4 5"/><line x1="${px}" y1="${Y(0)}" x2="${W - 8}" y2="${Y(0)}"/></g>` +
+      `<g fill="#9ea4b8" font-size="11"><text x="0" y="${Y(1) + 4}">100%</text><text x="6" y="${Y(0.5) + 4}">50%</text><text x="12" y="${Y(0) + 4}">0%</text></g>` +
+      `<polygon points="${X(0)},${Y(0)} ${pts.join(" ")} ${X(n - 1)},${Y(0)}" fill="url(#rpg)"/><polyline points="${pts.join(" ")}" fill="none" stroke="var(--l2)" stroke-width="2.5" stroke-linejoin="round"/>` +
+      `<line x1="${cx}" y1="${py}" x2="${cx}" y2="${H - py}" stroke="#fff" stroke-opacity=".4" stroke-dasharray="3 4"/><circle cx="${cx}" cy="${cy}" r="6" fill="#fff" stroke="var(--a)" stroke-width="3"/>`;
+    $("rp-slider").value = rp.idx;
+    $("rp-ball").textContent = `${cur.over_label} ov`;
+    $("rp-event").innerHTML = `<b>${esc(cur.over_label)} ov · ${cur.cum_runs}/${cur.cum_wkts} · ${(cur.p_chase * 100).toFixed(1)}% to ${esc(abbr(d.summary.chasing_team))}</b>${esc(cur.event)} (${fmtPP(cur.wpa)})`;
+  }
+
+  /* ---- matchups ---- */
+  let matchInited = false, mTimer = null;
+  async function initMatch() {
+    if (matchInited) return; matchInited = true;
+    await whenReady;
+    ["h-a", "h-b", "h-v"].forEach((k) => $(k).addEventListener("change", loadH2H));
+    $("m-presets").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; $("m-bat").value = b.dataset.b; $("m-bowl").value = b.dataset.w; loadMatchup(); });
+    ["m-bat", "m-bowl"].forEach((k) => $(k).addEventListener("change", loadMatchup));
+    loadH2H(); loadMatchup();
+  }
+  async function loadH2H() {
+    const a = $("h-a").value, b = $("h-b").value, v = $("h-v").value;
+    if (!a || a === b) { $("h-cards").innerHTML = '<p class="err-msg">Pick two different franchises.</p>'; return; }
+    const kc = (t, val, pill, cls) => `<div class="kc"><div class="t"><span>${t}</span></div><b>${val}</b><span class="pl ${cls || ""}">${pill}</span></div>`;
+    try {
+      const r = await call(`/v1/analytics/h2h?team_a=${encodeURIComponent(a)}&team_b=${encodeURIComponent(b)}&venue=${encodeURIComponent(v)}`);
+      const rate = (w) => (r.matches ? (100 * w / r.matches).toFixed(0) + "% win rate" : "no games");
+      $("h-cards").innerHTML = kc("Matches", r.matches, "completed") + kc(esc(abbr(a)) + " wins", r.wins_a, rate(r.wins_a), "up") + kc(esc(abbr(b)) + " wins", r.wins_b, rate(r.wins_b), "dn") +
+        kc("Avg 1st innings here", r.venue.mean ?? "-", `std ${r.venue.std ?? "-"} · ${r.venue.matches} matches`);
+      const h = r.venue.histogram || [], mx = Math.max(1, ...h.map((x) => x.n)), W = 700, H = 200, bw = (W - 40) / Math.max(1, h.length);
+      const mean = r.venue.mean, lo = h.length ? h[0].lo : 0, hi = h.length ? h[h.length - 1].hi : 1;
+      $("h-hist").innerHTML = h.map((x, i) => { const bh = (x.n / mx) * (H - 40); return `<rect x="${30 + i * bw}" y="${H - 24 - bh}" width="${bw - 4}" height="${bh}" rx="5" fill="var(--l)" fill-opacity=".75"><title>${x.lo}-${x.hi} runs: ${x.n} matches</title></rect><text x="${30 + i * bw + (bw - 4) / 2}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#9ea4b8">${Math.round(x.lo)}</text>`; }).join("") +
+        (mean ? `<line x1="${30 + ((mean - lo) / (hi - lo)) * (h.length * bw)}" x2="${30 + ((mean - lo) / (hi - lo)) * (h.length * bw)}" y1="6" y2="${H - 24}" stroke="#fff" stroke-dasharray="4 4"/>` : "");
+    } catch (e) { $("h-cards").innerHTML = `<p class="err-msg">Could not load head-to-head (${esc(e.message)}).</p>`; }
+  }
+  async function loadMatchup() {
+    const bat = $("m-bat").value.trim(), bowl = $("m-bowl").value.trim();
+    if (!bat || !bowl) return;
+    const kc = (t, val, pill, cls) => `<div class="kc"><div class="t"><span>${t}</span></div><b>${val}</b><span class="pl ${cls || ""}">${pill}</span></div>`;
+    try {
+      const r = await call(`/v1/analytics/matchup?batter=${encodeURIComponent(bat)}&bowler=${encodeURIComponent(bowl)}`);
+      $("m-cards").innerHTML = kc("Runs (balls)", `${r.runs} (${r.balls})`, `${r.boundaries} boundaries`) + kc("Strike rate", r.strike_rate, "runs per 100 balls", r.strike_rate >= 130 ? "up" : "") +
+        kc("Dismissals", r.dismissals, r.dismissals ? (r.runs / r.dismissals).toFixed(1) + " runs per dismissal" : "never out", r.dismissals >= 3 ? "dn" : "") + kc("Dot balls", r.dot_pct + "%", "scoring 0 runs");
+      const mx = Math.max(150, ...r.phases.map((p) => p.sr));
+      $("m-phase").innerHTML = r.phases.map((p) => barRow(p.phase, p.sr, `SR ${p.sr} (${p.runs}r/${p.balls}b, ${p.wkts}w)`, mx, "var(--l)", false)).join("");
+    } catch (e) { $("m-cards").innerHTML = `<p class="err-msg">${esc(e.message.startsWith("404") ? `No IPL deliveries between ${bat} and ${bowl}. Check the spelling (e.g. "V Kohli").` : e.message)}</p>`; $("m-phase").innerHTML = ""; }
+  }
+
+  /* ---- pre-match ---- */
+  let preInited = false;
+  async function loadPre() {
+    await whenReady;
+    if (!preInited) { preInited = true; ["p-bat", "p-bowl", "p-venue"].forEach((k) => $(k).addEventListener("change", loadPre)); }
+    const a = $("p-bat").value, b = $("p-bowl").value, v = $("p-venue").value;
+    if (!a || !v) return;
+    if (a === b) { $("p-out").innerHTML = '<p class="err-msg">Pick two different franchises.</p>'; return; }
+    const kc = (t, val, pill, cls) => `<div class="kc"><div class="t"><span>${t}</span></div><b>${val}</b><span class="pl ${cls || ""}">${pill}</span></div>`;
+    try {
+      const r = await call("/v1/predict/prematch", { batting_team: a, bowling_team: b, venue: v });
+      $("p-out").innerHTML = kc(`${esc(abbr(a))} batting first`, r.projected_innings_1, `80% range ${r.innings_1_pi_80[0]}–${r.innings_1_pi_80[1]}`) +
+        kc(`${esc(abbr(b))} batting first`, r.projected_innings_2, "projected score") +
+        kc(`${esc(abbr(a))} win`, pct(r.p_batting_team_win, 0), "weak prior", "nu") + kc(`${esc(abbr(b))} win`, pct(r.p_bowling_team_win, 0), "weak prior", "nu");
+    } catch (e) { $("p-out").innerHTML = `<p class="err-msg">Could not load the pre-match prediction (${esc(e.message)}).</p>`; }
+  }
+
+  /* ---- model card ---- */
+  let cardLoaded = false;
+  async function loadCard() {
+    if (cardLoaded) return;
+    try {
+      await whenReady;
+      const m = await call("/v1/model-card"); cardLoaded = true;
+      const L = m.live, base = Object.entries(L.baselines || {}).find(([k]) => k.startsWith("Logistic"));
+      const kc = (t, val, pill, cls) => `<div class="kc"><div class="t"><span>${t}</span></div><b>${val}</b><span class="pl ${cls || ""}">${pill}</span></div>`;
+      const ci = L.ci95 && L.ci95.accuracy ? `CI ${(L.ci95.accuracy[0] * 100).toFixed(1)}–${(L.ci95.accuracy[1] * 100).toFixed(1)}` : "";
+      $("mc-cards").innerHTML = kc("Live accuracy", pct(L.accuracy), ci || `${L.n_test_matches} matches`, "up") + kc("Log-loss", L.log_loss.toFixed(3), base ? `baseline ${base[1].log_loss.toFixed(3)}` : "", "up") +
+        kc("Brier / ECE", `${L.brier_score.toFixed(3)}`, `ECE ${L.ece.toFixed(3)} (calibration)`) + kc("ROC-AUC", L.roc_auc.toFixed(3), `${L.n_test_matches} hold-out matches`) +
+        kc("1st-innings RMSE", m.first_innings.rmse.toFixed(1), `vs ${m.first_innings.baseline_rmse.toFixed(1)} run-rate baseline`, "up");
+      $("mc-stages").innerHTML = Object.entries(m.stages).map(([k, v]) => barRow(`Overs ${k}`, v.accuracy, `${pct(v.accuracy, 1)} (n=${v.n_balls})`, 1, "var(--l)", false)).join("");
+    } catch (e) { $("mc-cards").innerHTML = `<p class="err-msg">Could not load the model card (${esc(e.message)}).</p>`; }
   }
 
   async function init() {
@@ -318,6 +471,10 @@
       const teams = [...ACTIVE.filter((t) => meta.teams.includes(t)), ...meta.teams.filter((t) => !ACTIVE.includes(t))];
       const venues = [...PRIORITY_VENUES.filter((v) => meta.venues.includes(v)), ...meta.venues.filter((v) => !PRIORITY_VENUES.includes(v))];
       fillSelect(el.chase, teams, "Mumbai Indians"); fillSelect(el.bowl, teams, "Chennai Super Kings"); fillSelect(el.venue, venues, "Wankhede Stadium");
+      ["h-a", "p-bat"].forEach((k) => fillSelect($(k), teams, k === "h-a" ? "Mumbai Indians" : "Mumbai Indians"));
+      ["h-b", "p-bowl"].forEach((k) => fillSelect($(k), teams, "Chennai Super Kings"));
+      ["h-v", "p-venue"].forEach((k) => fillSelect($(k), venues, "Wankhede Stadium"));
+      apiUp();
       setStatus("ok", `Model API online · v${health.version} · live-model log-loss ${health.live_log_loss} · data through ${health.data_through}`);
 
       $("presets").innerHTML = PRESETS.map((p) => `<button type="button" data-name="${esc(p.name)}">${esc(p.name)}</button>`).join("");

@@ -75,7 +75,7 @@ The web app handles the free API host's cold start (it polls `/health` and shows
 - **Replay tab:** scrub or auto-play any historical chase; every delivery gets a win-probability delta, with top turning points and WPA leaderboards for batters and bowlers. Demo matches are the most dramatic *held-out* chases, ranked at training time.
 - **Model Card tab:** model vs baselines with CIs, reliability curve, accuracy by chase stage, the PSI/KS drift audit, and data provenance.
 - **Monitoring log:** a scheduled job appends a drift snapshot to [`reports/drift_history.csv`](reports/drift_history.csv) after every data sync; the Model Card tab shows it.
-- **FastAPI service:** `/v1/predict/next-ball`, `/v1/players/impact`, `/v1/analytics/phases` plus the live, first-innings and pre-match endpoints; typed responses, unknown teams/venues rejected with HTTP 422 plus the valid names, `GET /v1/metadata`, latency header on every response.
+- **FastAPI service:** `/v1/predict/next-ball`, `/v1/players/impact`, `/v1/analytics/phases`, `/v1/analytics/h2h`, `/v1/analytics/matchup`, `/v1/matches` (+ `/demo`, `/{id}/replay`), `/v1/model-card` (these power every tab of the web app) plus the live, first-innings and pre-match endpoints; typed responses, unknown teams/venues rejected with HTTP 422 plus the valid names, `GET /v1/metadata`, latency header on every response.
 
 ## Architecture
 

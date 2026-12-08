@@ -63,11 +63,25 @@
     </div>
   </section>
   <section class="panel g rv" id="tab-replay" data-tab="replay" hidden>
-    <h2>Replay &amp; WPA</h2>
-    <p class="lead">Every delivery of a held-out chase is scored by how much it moved the chasing side's win probability. Scrub or auto-play any chase, see its biggest turning points and the batters and bowlers who added the most.</p>
-    <div class="facts"><div class="fact"><b>Ball by ball</b><span>win probability after every delivery</span></div><div class="fact"><b>WPA</b><span>credited to the batter on strike and the bowler</span></div><div class="fact"><b>Held-out</b><span>demo chases are the most dramatic 2023+ matches</span></div></div>
-    <p class="note">The scrubber and auto-play live in the full dashboard. The same data is served by <code>GET /v1/matches/{id}/replay</code>.</p>
-    <a class="btn" href="https://ipl-analytics-20.streamlit.app/" target="_blank" rel="noopener">Open the replay in Streamlit &#8599;</a>
+    <h2>Replay &amp; WPA <small>win probability added, ball by ball</small></h2>
+    <div class="presets" id="rp-demo"></div>
+    <div class="two rp-pick">
+      <label>Season <select id="rp-season"></select></label>
+      <label>Match <select id="rp-match"></select></label>
+    </div>
+    <div id="rp-summary" class="scoreline"></div>
+    <svg id="rp-chart" class="chart" viewBox="0 0 700 240" role="img" aria-label="Win probability of the chasing side over the chase"></svg>
+    <div class="player">
+      <button type="button" class="btn sm" id="rp-play">&#9654; Play</button>
+      <input type="range" id="rp-slider" min="0" max="0" value="0" aria-label="Delivery">
+      <output id="rp-ball"></output>
+    </div>
+    <div id="rp-event" class="callout"></div>
+    <div class="grid2">
+      <div><h3>Top turning points</h3><div id="rp-turns" class="turns"></div></div>
+      <div><h3>Batters <small>(WPA, pp)</small></h3><div id="rp-bat" class="bars"></div><h3>Bowlers <small>(WPA, pp)</small></h3><div id="rp-bowl" class="bars"></div></div>
+    </div>
+    <p class="note">Positive WPA helped the chasing side. Demo matches are the most dramatic held-out (2023+) chases, ranked at training time.</p>
   </section>
   <section class="panel g rv" id="tab-next" data-tab="next" hidden>
     <h2>What happens next</h2>
@@ -110,20 +124,40 @@
     <p class="note" id="ph-note"></p>
   </section>
   <section class="panel g rv" id="tab-match" data-tab="match" hidden>
-    <h2>Matchups</h2>
-    <p class="lead">Batter versus bowler head-to-head, with small samples shrunk toward the league mean so thin cells stay uncertain rather than misleading.</p>
-    <div class="heat" aria-hidden="true"></div>
-    <p class="note">Illustrative grid. The real, searchable matchup table is in the full dashboard.</p>
-    <a class="btn" href="https://ipl-analytics-20.streamlit.app/" target="_blank" rel="noopener">Explore matchups in Streamlit &#8599;</a>
+    <h2>Matchups <small>head-to-head, venue profile, batter vs bowler</small></h2>
+    <div class="three">
+      <label>Franchise A <select id="h-a"></select></label>
+      <label>Franchise B <select id="h-b"></select></label>
+      <label>Stadium <select id="h-v"></select></label>
+    </div>
+    <div id="h-cards" class="kcards"></div>
+    <h3>First-innings totals at this stadium <small>(dashed line = mean)</small></h3>
+    <svg id="h-hist" class="chart" viewBox="0 0 700 200" role="img" aria-label="Histogram of first-innings totals"></svg>
+    <h3>Batter vs bowler explorer</h3>
+    <div class="presets" id="m-presets"><button type="button" data-b="V Kohli" data-w="RA Jadeja">V Kohli vs RA Jadeja</button><button type="button" data-b="RG Sharma" data-w="SP Narine">RG Sharma vs SP Narine</button><button type="button" data-b="KL Rahul" data-w="JJ Bumrah">KL Rahul vs JJ Bumrah</button></div>
+    <div class="two">
+      <label>Batter <input id="m-bat" list="players-bat" value="V Kohli" spellcheck="false"></label>
+      <label>Bowler <input id="m-bowl" list="players-bowl" value="RA Jadeja" spellcheck="false"></label>
+    </div>
+    <div id="m-cards" class="kcards"></div>
+    <div id="m-phase" class="bars"></div>
   </section>
   <section class="panel g rv" id="tab-pre" data-tab="pre" hidden>
-    <h2>Pre-match</h2>
+    <h2>Pre-match <small>before a ball is bowled</small></h2>
+    <div class="three">
+      <label>Batting first <select id="p-bat"></select></label>
+      <label>Bowling first <select id="p-bowl"></select></label>
+      <label>Venue <select id="p-venue"></select></label>
+    </div>
+    <div id="p-out" class="kcards" aria-live="polite"></div>
     <div class="facts"><div class="fact"><b>50.2%</b><span>win probability accuracy (CI 43.9–56.1) vs a 49.4% base rate: no signal from franchise and venue alone</span></div><div class="fact"><b>RMSE 35.7</b><span>pre-match first-innings score, rolling league par. No learned model beat it</span></div><div class="fact"><b>RMSE 24.9</b><span>live first-innings projection (CI 22.8–26.8) vs 32.6 for run-rate extrapolation</span></div></div>
-    <p class="note">Reported plainly: before a ball is bowled the teams are close to a coin flip, so the project does not ship a pre-match favourite.</p>
+    <p class="note">Reported plainly: before a ball is bowled the teams are close to a coin flip, so treat the favourite above as a weak prior, not a forecast.</p>
   </section>
   <section class="panel g rv" id="tab-card" data-tab="card" hidden>
-    <h2>Model card</h2>
-    <div class="facts"><div class="fact"><b>79.9%</b><span>live accuracy, 95% CI 76.4–83.5 on 237 held-out matches</span></div><div class="fact"><b>0.418</b><span>log-loss vs 0.441 for a four-variable logistic baseline</span></div><div class="fact"><b>1.482</b><span>next-ball log-loss vs 1.506 (by over) and 1.536 (league)</span></div></div>
+    <h2>Model card <small>2023+ hold-out, never seen in training</small></h2>
+    <div id="mc-cards" class="kcards"></div>
+    <h3>Live accuracy by chase stage</h3>
+    <div id="mc-stages" class="bars"></div>
     <div class="callout"><b>Negative result</b> Adding batter and bowler identities to the live model gave no reliable gain (paired log-loss difference -0.001, CI -0.005 to +0.002), so the simpler chase-state model ships.</div>
     <div class="callout"><b>What I learned</b> Random splits and global Elo inflated pre-match accuracy to about 67%; the true level is about 50%. A 2 KB logistic regression beat a 9.6 MB boosted ensemble.</div>
     <a class="btn" href="https://github.com/simply-mihir/ipl-analytics/blob/main/docs/MODEL_CARD.md" target="_blank" rel="noopener">Read the full model card &#8599;</a>

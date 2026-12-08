@@ -136,3 +136,28 @@ def test_new_api_endpoints():
 
     r = client.get("/v1/analytics/phases")
     assert r.status_code == 200 and len(r.json()["drift"]) == 3
+
+
+def test_frontend_support_endpoints():
+    from fastapi.testclient import TestClient
+
+    from src.api import app
+
+    client = TestClient(app)
+    demo = client.get("/v1/matches/demo").json()["matches"]
+    assert demo and {"match_id", "label", "season"} <= set(demo[0])
+    r = client.get("/v1/matches", params={"season": demo[0]["season"]}).json()
+    assert r["matches"] and demo[0]["season"] in r["seasons"]
+    replay = client.get(f"/v1/matches/{demo[0]['match_id']}/replay").json()
+    assert "event" in replay["timeline"][0]
+
+    h = client.get("/v1/analytics/h2h", params={"team_a": "Mumbai Indians", "team_b": "Chennai Super Kings", "venue": "Wankhede Stadium"})
+    assert h.status_code == 200 and h.json()["wins_a"] + h.json()["wins_b"] <= h.json()["matches"]
+    assert client.get("/v1/analytics/h2h", params={"team_a": "Nope", "team_b": "Chennai Super Kings", "venue": "Wankhede Stadium"}).status_code == 422
+
+    m = client.get("/v1/analytics/matchup", params={"batter": "V Kohli", "bowler": "RA Jadeja"}).json()
+    assert m["balls"] > 0 and len(m["phases"]) == 3
+    assert client.get("/v1/analytics/matchup", params={"batter": "Nobody", "bowler": "RA Jadeja"}).status_code == 404
+
+    card = client.get("/v1/model-card").json()
+    assert 0.7 < card["live"]["accuracy"] < 0.9 and len(card["stages"]) == 6
