@@ -1,7 +1,7 @@
 # IPL Match Intelligence — Live Win Probability, WPA Replay & Forecasting
 
 [![CI](https://github.com/simply-mihir/ipl-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/simply-mihir/ipl-analytics/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Live Dashboard](https://img.shields.io/badge/Streamlit-Live%20Demo-FF4B4B.svg)](https://ipl-analytics-20.streamlit.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -53,7 +53,7 @@ Training, the API, the dashboard and the replay engine all call the same feature
 - **Zero-leakage tests:** mutating future matches leaves earlier feature rows bit-identical ([`tests/test_pipeline.py`](tests/test_pipeline.py)).
 - **Split hygiene tests:** fit/validation/test blocks are chronological and match-disjoint; bootstrap CI and reliability helpers are unit-tested ([`tests/test_modeling.py`](tests/test_modeling.py)).
 - **Dashboard smoke tests** with `streamlit.testing` ([`tests/test_dashboard.py`](tests/test_dashboard.py)); API contract tests include 422 paths.
-- **CI:** ruff + pytest with coverage on Python 3.10, 3.11 and 3.12. Weekly Cricsheet sync/retrain workflow.
+- **CI:** ruff + pytest with coverage on Python 3.11 and 3.12. Weekly Cricsheet sync/retrain workflow.
 - **Containers:** non-root image with a health check, `docker-compose.yml` for dashboard + API.
 - **Developer experience:** `Makefile`, pre-commit (ruff), split `requirements.txt` / `requirements-dev.txt`.
 
