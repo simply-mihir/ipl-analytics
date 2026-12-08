@@ -17,7 +17,7 @@ def _run() -> AppTest:
 def test_dashboard_renders_without_exceptions():
     at = _run()
     assert not at.exception, [e.value for e in at.exception]
-    assert len(at.tabs) == 5
+    assert len(at.tabs) == 8
 
 
 def test_dashboard_first_innings_mode_and_preset_buttons():
@@ -29,3 +29,19 @@ def test_dashboard_first_innings_mode_and_preset_buttons():
     preset.click().run()
     assert not at.exception, [e.value for e in at.exception]
     assert at.session_state["live_wkts"] == 6
+
+
+def test_new_analytics_tabs_render_and_respond_to_input():
+    at = _run()
+    # Next Ball tab: pick a specific batter/bowler and re-run
+    at.selectbox(key="nb_batter").select("V Kohli").run()
+    assert not at.exception, [e.value for e in at.exception]
+    at.selectbox(key="nb_bowler").select("JJ Bumrah").run()
+    assert not at.exception, [e.value for e in at.exception]
+    # Player Impact: switch to bowlers and to all seasons
+    at.radio(key="pi_role").set_value("Bowlers").run()
+    at.selectbox(key="pi_scope").select("All seasons").run()
+    assert not at.exception, [e.value for e in at.exception]
+    # Phase Analytics: restrict to 2nd innings
+    at.radio(key="ph_inn").set_value("2nd").run()
+    assert not at.exception, [e.value for e in at.exception]

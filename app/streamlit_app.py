@@ -1,14 +1,16 @@
 """
-IPL Match Intelligence — Recruiter-Ready Broadcast Analytics Dashboard
-======================================================================
-Five interactive modules backed by strictly point-in-time ML pipelines,
-isotonic calibration, exact grouped Shapley drivers, and WPA attribution:
-  1. Live In-Match      — 2nd-innings calibrated win prob + gauge + Shapley drivers,
-                          and 1st-innings live projected score trajectory
-  2. Match Replay & WPA — Iconic thrillers, annotated win-prob worm, turning points & MVP WPA
-  3. Pre-Match Forecast — Detrended 1st-innings par, Elo edge & Tale of the Tape comparison
-  4. Historical & H2H   — Team H2H, venue distribution & Batter-vs-Bowler phase matchups
-  5. Model Card & Drift — Baselines with 95% CIs, reliability curve, PSI drift monitor & API
+IPL Match Intelligence — analytics dashboard
+============================================
+Eight interactive modules on strictly point-in-time ML pipelines with chronological evaluation:
+  1. Live In-Match  — 2nd-innings calibrated win probability, exact Shapley drivers, what-if panel,
+                      and 1st-innings live projected score
+  2. Replay & WPA   — ball-by-ball replay of held-out chases with win-probability added
+  3. Next Ball      — 7-class next-delivery model and a simulated next over, optionally by batter/bowler
+  4. Player Impact  — season and career WPA leaderboards for batters and bowlers
+  5. Phases         — powerplay / middle / death analytics and where the 2023 drift came from
+  6. Matchups       — team head-to-head, venue profile, batter-vs-bowler explorer
+  7. Pre-Match      — detrended 1st-innings par and win probability (honestly near chance)
+  8. Model Card     — baselines with 95% CIs, reliability, drift audit, experiments, monitoring log
 
 Run locally:
     streamlit run app/streamlit_app.py
@@ -36,7 +38,15 @@ from src.live_features import (  # noqa: E402
     compute_first_innings_state_features,
     compute_live_state_features,
 )
-from src.models import load_all, load_first_innings_model  # noqa: E402
+from src.dashboard_tabs import (  # noqa: E402
+    UI,
+    render_model_card_extras,
+    render_next_ball,
+    render_phases,
+    render_players,
+)
+from src.models import load_all, load_first_innings_model, load_nextball, load_player_impact  # noqa: E402
+from src.phases import prepare_phase_frame  # noqa: E402
 from src.monitoring import compute_era_drift_report  # noqa: E402
 from src.replay import (  # noqa: E402
     build_live_context_lookup,
@@ -412,6 +422,17 @@ html, body, [data-testid="stAppViewContainer"] {
           font-variant-numeric: tabular-nums; }
 .tbl tr.hi td { color: var(--text-1); font-weight:600; background: rgba(249,205,5,0.07); }
 .ci { color: var(--text-3); font-size: 0.72rem; }
+/* keep expander headers dark in every state (focus/hover/active default to white otherwise) */
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary:hover,
+[data-testid="stExpander"] summary:focus,
+[data-testid="stExpander"] summary:focus-visible,
+[data-testid="stExpander"] summary:active,
+[data-testid="stExpander"] details[open] > summary {
+    background: rgba(30, 41, 59, 0.55) !important;
+    color: var(--text-1) !important;
+}
+[data-testid="stExpander"] summary * { color: var(--text-1) !important; }
 @media (max-width: 900px) {
     .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .grid-3 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
@@ -432,6 +453,16 @@ def _load_models():
     score_m, win_m, live_m, st_store = load_all(ROOT / "models")
     inn1_m = load_first_innings_model(ROOT / "models")
     return score_m, win_m, live_m, inn1_m, st_store
+
+
+@st.cache_resource
+def _load_extras():
+    """Next-ball model, player ratings and WPA leaderboards (None if the artifacts are absent)."""
+    try:
+        artifact, ratings = load_nextball(ROOT / "models")
+        return artifact, ratings, load_player_impact(ROOT / "models")
+    except FileNotFoundError:
+        return None, None, None
 
 
 @st.cache_data
@@ -473,6 +504,11 @@ def _drift(_innings, _deliveries, _matches, n_rows: int):
 def _replay(match_id: int, _matches, _deliveries, _ctx, n_rows: int):
     summary, df = replay_match(match_id, _matches, _deliveries, live_model, _ctx)
     return summary, df, top_turning_points(df, n=5), *player_wpa_summary(df)
+
+
+@st.cache_data(show_spinner=False)
+def _phase_frame(_matches, _deliveries, n_rows: int):
+    return prepare_phase_frame(_matches, _deliveries)
 
 
 @st.cache_data(show_spinner=False)
@@ -582,12 +618,15 @@ st.markdown(
 # =============================================================================
 # Tabs
 # =============================================================================
-tab_live, tab_replay, tab_hist, tab_pre, tab_card = st.tabs([
+tab_live, tab_replay, tab_next, tab_players, tab_phase, tab_hist, tab_pre, tab_card = st.tabs([
     "Live In-Match",
-    "Match Replay & WPA",
-    "Historical & Matchups",
-    "Pre-Match Forecast",
-    "Model Card & Drift",
+    "Replay & WPA",
+    "Next Ball",
+    "Player Impact",
+    "Phases",
+    "Matchups",
+    "Pre-Match",
+    "Model Card",
 ])
 
 # =============================================================================
@@ -1172,6 +1211,22 @@ with tab_replay:
 
 
 # =============================================================================
+# TABS — NEXT BALL, PLAYER IMPACT, PHASE ANALYTICS
+# =============================================================================
+NB_ARTIFACT, PLAYER_RATINGS, PLAYER_IMPACT = _load_extras()
+_ui = UI(
+    card=_card, howto=_howto, dark_fig=_dark_fig, pad_axis=_pad_bar_axis,
+    teams=ORDERED_TEAMS, venues=ORDERED_VENUES, venue_avg=VENUE_AVG,
+    bat_strength=CHASE_STR, bowl_strength=BOWL_STR, global_mean=GLOBAL_MEAN,
+)
+with tab_next:
+    render_next_ball(_ui, NB_ARTIFACT, PLAYER_RATINGS, metrics.get("nextball_model"))
+with tab_players:
+    render_players(_ui, PLAYER_IMPACT)
+with tab_phase:
+    render_phases(_ui, _phase_frame(matches, deliveries, len(deliveries)))
+
+# =============================================================================
 # TAB 3 — PRE-MATCH FORECAST (Detrended Par + Tale of the Tape)
 # =============================================================================
 with tab_pre:
@@ -1530,6 +1585,8 @@ with tab_card:
             '<div class="ci">PSI &lt; 0.10 stable · 0.10–0.25 moderate · &ge; 0.25 significant</div>',
             unsafe_allow_html=True,
         )
+
+    render_model_card_extras(metrics)
 
     _hist_path = ROOT / "reports" / "drift_history.csv"
     if _hist_path.exists():

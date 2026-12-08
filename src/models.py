@@ -682,7 +682,26 @@ def build_and_save_all(
     first_test_season = int(pd.to_numeric(matches.sort_values("date")["season"]).iloc[int(0.8 * len(matches))])
     dramatic = find_dramatic_matches(matches, deliveries, innings, live_model, first_test_season)
 
+    # Lazy imports: these modules import helpers from this one.
+    from .experiments import evaluate_player_aware_live
+    from .nextball import train_nextball_model
+    from .players import ball_level_wpa, build_player_impact
+
+    print("\nTraining next-ball outcome model (7 classes, temporal split)...")
+    nb_artifact, nb_metrics, ratings = train_nextball_model(
+        matches, deliveries, cluster_bootstrap_ci, temporal_three_way_split)
+
+    print("\nExperiment: does knowing the batter/bowler improve the live win-probability model?")
+    pa_live = evaluate_player_aware_live(matches, deliveries)
+    print(f"  verdict: {pa_live['verdict']}")
+
+    print("\nComputing ball-level WPA and player impact leaderboards...")
+    wpa_df = ball_level_wpa(matches, deliveries, live_model)
+    impact = build_player_impact(wpa_df, first_test_season)
+
     # Save all artifacts
+    joblib.dump({"artifact": nb_artifact, "ratings": ratings}, out_dir / "nextball_model.joblib")
+    impact.to_parquet(out_dir / "player_impact.parquet", index=False)
     joblib.dump(score_model, out_dir / "score_model.joblib")
     joblib.dump(win_model, out_dir / "winprob_model.joblib")
     joblib.dump(live_model, out_dir / "live_winprob_model.joblib")
@@ -695,6 +714,8 @@ def build_and_save_all(
         "live_winprob_model": live_metrics,
         "first_innings_score_model": inn1_metrics,
         "dramatic_matches": dramatic,
+        "nextball_model": nb_metrics,
+        "player_aware_live": pa_live,
         "meta": {
             "n_matches": int(len(matches)),
             "n_deliveries": int(len(deliveries)),
@@ -738,6 +759,16 @@ def load_all(models_dir: Path = MODELS_DIR):
         joblib.load(models_dir / "live_winprob_model.joblib"),
         joblib.load(models_dir / "feature_store.joblib"),
     )
+
+
+def load_nextball(models_dir: Path = MODELS_DIR):
+    """Return (next-ball artifact dict, PlayerRatings)."""
+    blob = joblib.load(Path(models_dir) / "nextball_model.joblib")
+    return blob["artifact"], blob["ratings"]
+
+
+def load_player_impact(models_dir: Path = MODELS_DIR) -> pd.DataFrame:
+    return pd.read_parquet(Path(models_dir) / "player_impact.parquet")
 
 
 def load_first_innings_model(models_dir: Path = MODELS_DIR):

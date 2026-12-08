@@ -11,7 +11,7 @@
 
 ![Dashboard demo: live chase, then a ball-by-ball replay of KKR v GT 2023](reports/figures/demo_dashboard.gif)
 
-**Try it:** [Live dashboard](https://ipl-analytics-20.streamlit.app/) · [Live API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take about a minute to wake) · [Demo video (2 min, captioned)](docs/demo_walkthrough.mp4) · [narration script](docs/DEMO_SCRIPT.md) · [Model card](docs/MODEL_CARD.md)
+**Try it:** [Live dashboard](https://ipl-analytics-20.streamlit.app/) · [Live API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take about a minute to wake) · [Demo video (under 3 min, captioned)](docs/demo_walkthrough.mp4) · [narration script](docs/DEMO_SCRIPT.md) · [Model card](docs/MODEL_CARD.md)
 
 ### Try the API in one line
 
@@ -31,10 +31,13 @@ Returns the chasing side's win probability (about 0.83 here: 52 needed off 36 ba
 | **Live chase win probability** | Acc **79.9%** (95% CI 76.4–83.5), log-loss **0.418**, Brier 0.136, ECE 0.013 | Yes, modestly: a 4-variable logistic gets 79.3% / 0.441 |
 | Final-over accuracy | **93.4%** (CI 89.9–96.3) | Largely arithmetic: late states are nearly decided by runs and balls left |
 | **Live 1st-innings projection** | RMSE **24.9** runs (CI 22.8–26.8), R² 0.49 | Yes: run-rate extrapolation RMSE is 32.6 |
+| **Next-ball outcome** (7 classes) | Log-loss **1.482** (1.473-1.491) vs 1.506 for "frequencies by over", 1.536 for league average | Yes, by a small but significant margin (paired gain 0.024 nats, CI 0.021-0.027); one delivery is mostly luck |
 | Pre-match 1st-innings score | RMSE 35.7 (rolling league par) | No learned model beat the par benchmark on validation |
 | Pre-match win probability | 50.2% (CI 43.9–56.1), base rate 49.4% | No signal from franchise + venue alone |
 
 CIs are match-clustered bootstrap intervals. The full story, including what did **not** work, is in [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md).
+
+**Negative result worth knowing:** adding batter and bowler identities (causal career ratings) to the live win-probability model gave no reliable gain (paired log-loss difference -0.001, 95% CI -0.005 to +0.002), so the simpler chase-state logistic regression stays. Details in the [model card](docs/MODEL_CARD.md).
 
 ### What I learned the hard way
 1. **Random splits and global Elo/H2H features inflated pre-match accuracy to ~67%.** Point-in-time features plus a chronological split show the true level is ~50%.
@@ -46,20 +49,21 @@ CIs are match-clustered bootstrap intervals. The full story, including what did 
 | Live in-match | Replay & WPA |
 |---|---|
 | ![Live tab](reports/figures/hero_dashboard_preview.png) | ![Replay tab](reports/figures/dashboard_replay.png) |
-
-<details><summary>Model Card & Drift tab</summary>
-
-![Model card tab](reports/figures/dashboard_model_card.png)
-
-</details>
+| **Next ball & over** | **Player impact** |
+| ![Next ball tab](reports/figures/dashboard_next_ball.png) | ![Player impact tab](reports/figures/dashboard_player_impact.png) |
+| **Phase analytics** | **Model card** (with the negative result) |
+| ![Phases tab](reports/figures/dashboard_phases.png) | ![Model card tab](reports/figures/dashboard_model_card.png) |
 
 ## Features
 
 - **Live tab:** pick a chase situation (or a one-click scenario) and get win probability, exact grouped Shapley drivers, and a what-if panel for the next ball and next over.
+- **Next Ball tab:** probabilities of dot / 1 / 2 / 3+ / four / six / wicket for the next delivery, optionally for a chosen batter and bowler, plus 2,000 simulated next overs (expected runs, wicket chance, 15+ runs).
+- **Player Impact tab:** batter and bowler leaderboards by win probability added (WPA) over every chase, filterable by season and held-out era, with a volume-vs-rate scatter and season-by-season career view.
+- **Phases tab:** powerplay / middle / death scoring by era, over-by-over shape, a team-by-phase heatmap, and where the 2023 drift came from (death overs barely moved).
 - **Replay tab:** scrub or auto-play any historical chase; every delivery gets a win-probability delta, with top turning points and WPA leaderboards for batters and bowlers. Demo matches are the most dramatic *held-out* chases, ranked at training time.
 - **Model Card tab:** model vs baselines with CIs, reliability curve, accuracy by chase stage, the PSI/KS drift audit, and data provenance.
 - **Monitoring log:** a scheduled job appends a drift snapshot to [`reports/drift_history.csv`](reports/drift_history.csv) after every data sync; the Model Card tab shows it.
-- **FastAPI service:** typed responses, unknown teams/venues rejected with HTTP 422 plus the valid names, `GET /v1/metadata`, latency header on every response.
+- **FastAPI service:** `/v1/predict/next-ball`, `/v1/players/impact`, `/v1/analytics/phases` plus the live, first-innings and pre-match endpoints; typed responses, unknown teams/venues rejected with HTTP 422 plus the valid names, `GET /v1/metadata`, latency header on every response.
 
 ## Architecture
 
@@ -79,6 +83,7 @@ Training, the API, the dashboard and the replay engine all call the same feature
 ## Engineering practices
 
 - **Zero-leakage tests:** mutating future matches leaves earlier feature rows bit-identical ([`tests/test_pipeline.py`](tests/test_pipeline.py)).
+- **Player-rating leakage test:** rewriting a late match leaves every earlier rating bit-identical, and a debutant starts at the league average ([`tests/test_extensions.py`](tests/test_extensions.py)); WPA credits are checked to conserve (batting total = minus bowling total).
 - **Split hygiene tests:** fit/validation/test blocks are chronological and match-disjoint; bootstrap CI and reliability helpers are unit-tested ([`tests/test_modeling.py`](tests/test_modeling.py)).
 - **Dashboard smoke tests** with `streamlit.testing` ([`tests/test_dashboard.py`](tests/test_dashboard.py)); API contract tests include 422 paths.
 - **CI:** ruff + pytest with coverage on Python 3.11 and 3.12. Weekly Cricsheet sync/retrain workflow.
@@ -129,8 +134,8 @@ git clone https://github.com/simply-mihir/ipl-analytics.git && cd ipl-analytics
 make install            # pip install -e ".[dev]"
 make demo               # dashboard at :8501
 make api                # API at :8000/docs
-make test               # lint-free, 21+ tests
-make train              # retrain everything (≈20 s)
+make test               # lint-free, 33+ tests
+make train              # retrain everything (about 90 s)
 make sync               # pull latest Cricsheet data and retrain
 make smoke              # smoke-test the hosted API
 make drift              # append a drift-monitoring snapshot
@@ -141,7 +146,8 @@ docker compose up --build
 
 ```text
 src/            data_loader · features · live_features · models · replay · monitoring · api · branding
-app/            streamlit_app.py (5-tab dashboard)
+                players (causal ratings, WPA) · nextball · phases · experiments · dashboard_tabs
+app/            streamlit_app.py (8-tab dashboard; tab renderers in src/dashboard_tabs.py)
 tests/          leakage, split hygiene, calibration, API, dashboard smoke
 scripts/        sync_cricsheet · benchmark_api · smoke_test_api · drift_snapshot · make_synthetic_data
 docs/           MODEL_CARD.md · DECISIONS.md · DEMO_SCRIPT.md

@@ -82,6 +82,19 @@ def main() -> None:
         raise SystemExit(f"FAIL: unknown team should return 422, got {status}")
     print("ok  unknown team rejected with 422")
 
+    nb = {"batting_team": "Mumbai Indians", "bowling_team": "Chennai Super Kings", "venue": "Wankhede Stadium",
+          "innings": 2, "target": 186, "legal_balls_done": 84, "current_score": 134, "wickets_lost": 3}
+    status, body = call(base, "/v1/predict/next-ball", nb)
+    probs = body.get("probabilities", {})
+    if status != 200 or abs(sum(probs.values()) - 1) > 1e-2:
+        raise SystemExit(f"FAIL: /v1/predict/next-ball -> {status} {body}")
+    print(f"ok  /v1/predict/next-ball  expected_runs={body['expected_runs']}")
+
+    status, body = call(base, "/v1/players/impact?role=bat&limit=3")
+    if status != 200 or len(body.get("players", [])) != 3:
+        raise SystemExit(f"FAIL: /v1/players/impact -> {status}")
+    print("ok  /v1/players/impact")
+
     status, body = call(base, "/v1/monitoring/drift")
     if status != 200 or not body.get("metrics"):
         raise SystemExit(f"FAIL: /v1/monitoring/drift -> {status}")

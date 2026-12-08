@@ -213,8 +213,13 @@ def _compute_point_in_time_context(
 def build_live_dataset(
     matches: pd.DataFrame,
     deliveries: pd.DataFrame,
+    include_players: bool = False,
 ) -> pd.DataFrame:
-    """One snapshot per ball of the 2nd innings, with strictly causal context features."""
+    """One snapshot per ball of the 2nd innings, with strictly causal context features.
+
+    ``include_players=True`` additionally carries the delivery's batter / bowler / runs / wicket
+    columns so callers (player impact, player-aware experiments) can attribute each ball.
+    """
     inn1 = (
         deliveries[deliveries["inning"] == 1]
         .groupby("match_id")["total_runs"].sum()
@@ -282,6 +287,9 @@ def build_live_dataset(
     inn2 = inn2.dropna(subset=["winner", "target"])
 
     keep_meta = [c for c in ("match_id", "date", "season", "batting_team", "bowling_team", "venue", "ball_no") if c in inn2.columns]
+    if include_players:
+        keep_meta += [c for c in ("over", "ball", "batsman", "non_striker", "bowler", "batsman_runs",
+                                  "total_runs", "valid_ball", "is_wicket", "extra_type") if c in inn2.columns]
     out = inn2.rename(columns={"cum_runs": "current_score", "cum_wkts": "wickets_lost"})
     return out[keep_meta + LIVE_FEATURE_COLS + ["chasing_won"]].copy()
 

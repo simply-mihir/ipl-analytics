@@ -8,6 +8,9 @@ Endpoints:
   POST /v1/predict/live            - Live 2nd-innings win probability + Shapley drivers
   POST /v1/predict/first-innings   - Live 1st-innings projected score + 80% PI
   POST /v1/predict/prematch        - Pre-match score & win probability forecast
+  POST /v1/predict/next-ball       - Next-delivery outcome probabilities (+ simulated next over)
+  GET  /v1/players/impact          - Batter / bowler win-probability-added leaderboards
+  GET  /v1/analytics/phases        - Powerplay / middle / death scoring by era
   GET  /v1/matches/{match_id}/replay - Ball-by-ball replay + Win Probability Added (WPA)
 
 Run locally:
@@ -20,7 +23,7 @@ import json
 import logging
 from pathlib import Path
 import time
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,7 +38,9 @@ from .live_features import (
     compute_first_innings_state_features,
     compute_live_state_features,
 )
-from .models import load_all, load_first_innings_model
+from .models import load_all, load_first_innings_model, load_nextball, load_player_impact
+from .nextball import CLASSES, predict_next_ball, simulate_over
+from .phases import phase_drift, prepare_phase_frame, summarize_phases
 from .monitoring import compute_era_drift_report
 from .replay import (
     build_live_context_lookup,
@@ -50,7 +55,7 @@ logger = logging.getLogger("ipl_analytics.api")
 
 app = FastAPI(
     title="IPL Analytics Inference API",
-    version="2.1.0",
+    version="2.2.0",
     description="Calibrated live win-probability, 1st-innings projection, pre-match forecasting, drift monitoring, and WPA match replay API.",
 )
 
@@ -115,6 +120,21 @@ class LiveChaseRequest(BaseModel):
     wickets_lost: int = Field(..., ge=0, le=10)
     legal_balls_done: int = Field(..., ge=0, le=120)
     include_drivers: bool = True
+
+
+class NextBallRequest(BaseModel):
+    batting_team: str
+    bowling_team: str
+    venue: str
+    innings: Literal[1, 2] = 2
+    legal_balls_done: int = Field(..., ge=0, le=119)
+    current_score: int = Field(..., ge=0, le=450)
+    wickets_lost: int = Field(..., ge=0, le=9)
+    target: Optional[int] = Field(None, ge=1, le=400, description="Required for innings 2")
+    runs_last_12_balls: Optional[float] = Field(None, ge=0, le=100, description="Defaults to current run rate x 2 overs")
+    batter: Optional[str] = Field(None, description="Striker; unknown or omitted = league average")
+    bowler: Optional[str] = Field(None, description="Bowler; unknown or omitted = league average")
+    simulate_over: bool = True
 
 
 class FirstInningsRequest(BaseModel):
@@ -398,3 +418,98 @@ def get_drift_report(split_season: int = 2023):
         art["matches"],
         split_season=split_season,
     )
+
+
+@lru_cache(maxsize=1)
+def _extras():
+    try:
+        artifact, ratings = load_nextball(ROOT / "models")
+        impact = load_player_impact(ROOT / "models")
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail="Next-ball artifacts missing; run `make train`.") from exc
+    return artifact, ratings, impact
+
+
+@app.post("/v1/predict/next-ball")
+def predict_next(req: NextBallRequest):
+    """Probability of each outcome of the next legal delivery, plus a Monte-Carlo next over."""
+    if req.batting_team == req.bowling_team:
+        raise HTTPException(status_code=422, detail="batting_team and bowling_team must differ.")
+    if req.innings == 2 and req.target is None:
+        raise HTTPException(status_code=422, detail="target is required for innings 2.")
+    art = _artifacts()
+    _validate_names(art, teams=[req.batting_team, req.bowling_team], venue=req.venue)
+    artifact, ratings, _ = _extras()
+    ctx = art["context"]
+    g = ctx["global_mean"]
+    runs12 = req.runs_last_12_balls
+    if runs12 is None:
+        runs12 = 12.0 * req.current_score / max(req.legal_balls_done, 1) if req.legal_balls_done else 0.0
+    state = dict(
+        is_chase=req.innings == 2, over=req.legal_balls_done // 6, balls_done=req.legal_balls_done,
+        wickets_lost=req.wickets_lost, score=req.current_score, runs_last_12=float(runs12), target=req.target,
+        venue_avg=float(ctx["venue_avg"].get(req.venue, g)),
+        bat_strength=float(ctx["chasing_strength"].get(req.batting_team, g)),
+        bowl_strength=float(ctx["bowling_strength"].get(req.bowling_team, g)),
+        batter=ratings.batter(req.batter) if req.batter else None,
+        bowler=ratings.bowler(req.bowler) if req.bowler else None,
+    )
+    p = predict_next_ball(artifact, ratings=ratings, **state)
+    out = {
+        "probabilities": {c: round(float(v), 4) for c, v in zip(CLASSES, p)},
+        "expected_runs": round(float(p @ artifact["runs_by_class"]), 3),
+        "p_wicket": round(float(p[6]), 4),
+        "p_boundary": round(float(p[4] + p[5]), 4),
+        "batter_known": bool(req.batter and req.batter in ratings.batters.index),
+        "bowler_known": bool(req.bowler and req.bowler in ratings.bowlers.index),
+    }
+    if req.simulate_over:
+        sims = simulate_over(artifact, n_sims=1500, **state)
+        r, w = sims["runs"], sims["wickets"]
+        out["next_over"] = {
+            "expected_runs": round(float(r.mean()), 2),
+            "runs_p10": int(pd.Series(r).quantile(0.1)), "runs_p90": int(pd.Series(r).quantile(0.9)),
+            "p_wicket": round(float((w >= 1).mean()), 3), "p_15_plus": round(float((r >= 15).mean()), 3),
+        }
+    return out
+
+
+@app.get("/v1/players/impact")
+def players_impact(
+    role: Literal["bat", "bowl"] = "bat",
+    season: Optional[int] = Query(None, ge=2008, le=2100, description="Omit for all seasons"),
+    heldout_only: bool = False,
+    min_balls: int = Query(120, ge=0, le=5000),
+    limit: int = Query(20, ge=1, le=100),
+):
+    """Leaderboard of total win probability added (WPA) in chases; fractions, not percent."""
+    _, _, impact = _extras()
+    d = impact[impact["role"] == role]
+    if heldout_only:
+        d = d[d["heldout"]]
+    if season is not None:
+        d = d[d["season"] == season]
+    agg = d.groupby("player", as_index=False).agg(
+        team=("team", "last"), matches=("matches", "sum"), balls=("balls", "sum"),
+        runs=("runs", "sum"), wickets=("wickets", "sum"), total_wpa=("total_wpa", "sum"))
+    agg = agg[agg["balls"] >= min_balls].sort_values("total_wpa", ascending=False).head(limit)
+    agg["wpa_per_100_balls"] = 100.0 * agg["total_wpa"] / agg["balls"].clip(lower=1)
+    return {"role": role, "season": season, "heldout_only": heldout_only,
+            "players": agg.round(4).to_dict(orient="records")}
+
+
+@lru_cache(maxsize=1)
+def _phase_frame():
+    art = _artifacts()
+    return prepare_phase_frame(art["matches"], art["deliveries"])
+
+
+@app.get("/v1/analytics/phases")
+def phases(split_season: int = 2023):
+    """Runs/over, wickets/over, boundary% by phase and era, plus per-phase drift (PSI)."""
+    f = _phase_frame()
+    f = f.assign(era=(f["season"] >= split_season).map({True: f">= {split_season}", False: f"< {split_season}"}))
+    table = summarize_phases(f, ["era"]).round(3)
+    table["phase"] = table["phase"].astype(str)
+    return {"by_phase": table[["era", "phase", "runs_per_over", "wickets_per_over", "boundary_pct", "dot_pct"]].to_dict(orient="records"),
+            "drift": phase_drift(f, split_season).round(4).to_dict(orient="records")}
