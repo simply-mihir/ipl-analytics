@@ -11,7 +11,7 @@
 
 ![Dashboard demo: live chase, then a ball-by-ball replay of KKR v GT 2023](reports/figures/demo_dashboard.gif)
 
-**Try it:** [Live dashboard](https://ipl-analytics-20.streamlit.app/) · [Live API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take about a minute to wake) · [2-minute demo script](docs/DEMO_SCRIPT.md) · [Model card](docs/MODEL_CARD.md)
+**Try it:** [Live dashboard](https://ipl-analytics-20.streamlit.app/) · [Live API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take about a minute to wake) · [Demo video (2 min, captioned)](docs/demo_walkthrough.mp4) · [narration script](docs/DEMO_SCRIPT.md) · [Model card](docs/MODEL_CARD.md)
 
 ### Try the API in one line
 

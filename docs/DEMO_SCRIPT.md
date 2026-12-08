@@ -1,5 +1,7 @@
 # 2-minute demo video script
 
+A silent, captioned walkthrough is already recorded: [`docs/demo_walkthrough.mp4`](demo_walkthrough.mp4). Use the table below to record a narrated version if you want one.
+
 Record with any screen recorder (QuickTime: File > New Screen Recording) at 1440x900, browser zoom 100%.
 Open the live dashboard first: https://ipl-analytics-20.streamlit.app/ (let it wake up before recording).
 
