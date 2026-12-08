@@ -655,8 +655,8 @@ with tab_live:
             else:
                 target_runs = st.slider("Target (runs)", 80, 280, key="live_target")
                 ov_col, b_col = st.columns(2)
-                over_done = ov_col.slider("Overs done", 0, 20, key="live_over")
-                balls_extra = b_col.slider("Balls in over", 0, 5, key="live_ball") if over_done < 20 else 0
+                over_done = ov_col.slider("Completed overs", 0, 20, key="live_over")
+                balls_extra = b_col.slider("Balls bowled in current over (0–5)", 0, 5, key="live_ball") if over_done < 20 else 0
                 legal_balls_done = min(over_done * 6 + balls_extra, 120)
                 max_score = max(target_runs + 6, target_runs)
                 if st.session_state["live_score"] > max_score:
@@ -840,8 +840,8 @@ with tab_live:
                 st.warning("Select two different franchises.")
             else:
                 ov1, b1 = st.columns(2)
-                over_1 = ov1.slider("Overs done", 1, 19, 12, key="inn1_ov")
-                balls_1 = b1.slider("Balls in over", 0, 5, 0, key="inn1_b")
+                over_1 = ov1.slider("Completed overs", 1, 19, 12, key="inn1_ov")
+                balls_1 = b1.slider("Balls bowled in current over (0–5)", 0, 5, 0, key="inn1_b")
                 legal_1 = min(over_1 * 6 + balls_1, 120)
                 score_1 = st.slider("Current Score", 0, 260, int(over_1 * 9.0), key="inn1_sc")
                 wkts_1 = st.slider("Wickets Lost", 0, 9, 2, key="inn1_wk")
