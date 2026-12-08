@@ -653,7 +653,7 @@ with tab_live:
             if team_chase == team_bowl:
                 st.warning("Select two different franchises to compute live win probability.")
             else:
-                target_runs = st.slider("Target (runs)", 80, 280, key="live_target")
+                target_runs = st.slider("Target (runs needed to win)", 80, 280, key="live_target")
                 ov_col, b_col = st.columns(2)
                 over_done = ov_col.slider("Completed overs", 0, 20, key="live_over")
                 balls_extra = b_col.slider("Balls bowled in current over (0–5)", 0, 5, key="live_ball") if over_done < 20 else 0
@@ -661,8 +661,8 @@ with tab_live:
                 max_score = max(target_runs + 6, target_runs)
                 if st.session_state["live_score"] > max_score:
                     st.session_state["live_score"] = max_score
-                current_score = st.slider("Current Score", 0, max_score, key="live_score")
-                wickets_lost = st.slider("Wickets Lost", 0, 10, key="live_wkts")
+                current_score = st.slider("Current Score (runs)", 0, max_score, key="live_score")
+                wickets_lost = st.slider("Wickets Lost (so far)", 0, 10, key="live_wkts")
 
         if team_chase != team_bowl:
             v_avg = float(VENUE_AVG.get(venue_live, GLOBAL_MEAN))
@@ -737,7 +737,7 @@ with tab_live:
                     _card("Required RR", rrr_str, "runs/over needed", "bad" if (balls_left > 0 and feats["required_run_rate"] > 11) else "gold"),
                     _card("Current RR", crr_str, f"after {over_done}.{balls_extra} overs"),
                     _card("Wickets in Hand", f"{wkts_left}/10", "batting depth", "bad" if wkts_left <= 3 else "good"),
-                    _card("Pace vs. Par", f"{pace_delta:+.0f} runs", f"linear par: {par_runs:.0f}", "good" if pace_delta >= 0 else "bad"),
+                    _card("Pace vs. Par", f"{pace_delta:+.0f} runs", f"runs ahead/behind a steady-pace par of {par_runs:.0f}", "good" if pace_delta >= 0 else "bad"),
                 ])
                 st.markdown(f'<div class="grid-4">{cards_html}</div>', unsafe_allow_html=True)
 
@@ -843,10 +843,10 @@ with tab_live:
                 over_1 = ov1.slider("Completed overs", 1, 19, 12, key="inn1_ov")
                 balls_1 = b1.slider("Balls bowled in current over (0–5)", 0, 5, 0, key="inn1_b")
                 legal_1 = min(over_1 * 6 + balls_1, 120)
-                score_1 = st.slider("Current Score", 0, 260, int(over_1 * 9.0), key="inn1_sc")
-                wkts_1 = st.slider("Wickets Lost", 0, 9, 2, key="inn1_wk")
+                score_1 = st.slider("Current Score (runs)", 0, 260, int(over_1 * 9.0), key="inn1_sc")
+                wkts_1 = st.slider("Wickets Lost (so far)", 0, 9, 2, key="inn1_wk")
                 max_l5 = max(min(score_1, 120), 1)
-                runs_l5 = st.slider("Runs in last 5 overs", 0, max_l5, min(score_1, 48), key="inn1_l5")
+                runs_l5 = st.slider("Runs scored in the last 5 overs", 0, max_l5, min(score_1, 48), key="inn1_l5")
 
         if t_bat != t_bowl:
             v_avg1 = float(VENUE_AVG.get(v_inn1, GLOBAL_MEAN))
@@ -925,7 +925,7 @@ with tab_live:
 with tab_replay:
     _howto(
         "Replays a real chase ball by ball. The line is the model's win probability for the chasing side; "
-        "<b>WPA</b> (win-probability added) is how much each delivery moved it. Drag the slider or press play. "
+        "<b>WPA</b> (win-probability added) is how much each delivery moved it, in <b>pp</b> (percentage points, e.g. +10 pp = win chance rose from 50% to 60%). Drag the slider or press play. "
         "Demo matches below are <b>held-out</b> (2023+), i.e. never seen in training."
     )
     valid_matches = matches.dropna(subset=["winner", "season"]).copy()
@@ -1291,7 +1291,7 @@ with tab_hist:
             st.markdown(f'<div class="sec-hdr">Venue Scoring Profile — {venue}</div>', unsafe_allow_html=True)
             v_html = "".join([
                 _card("Avg 1st Inn", f"{v_inn['innings_total'].mean():.1f}", "runs", "gold"),
-                _card("Std Dev", f"{v_inn['innings_total'].std():.1f}", "runs"),
+                _card("Std Dev", f"{v_inn['innings_total'].std():.1f}", "runs (spread of 1st-inn totals)"),
                 _card("Sample Size", str(len(v_inn)), "matches"),
             ])
             st.markdown(f'<div class="grid-3">{v_html}</div>', unsafe_allow_html=True)
@@ -1341,8 +1341,8 @@ with tab_hist:
         mu_html = "".join([
             _card("Runs (Balls)", f"{runs_scored} ({balls_faced}b)", f"{boundaries} boundaries", "gold"),
             _card("Strike Rate", f"{sr:.1f}", "runs per 100 balls", "good" if sr >= 130 else ""),
-            _card("Dismissals", str(dismissals), f"Avg: {runs_scored/dismissals:.1f}" if dismissals else "Avg: ∞", "bad" if dismissals >= 3 else ""),
-            _card("Dot Ball %", f"{100.0 * (mu['total_runs'] == 0).mean():.1f}%", "pressure index"),
+            _card("Dismissals", str(dismissals), f"{runs_scored/dismissals:.1f} runs per dismissal" if dismissals else "Avg: no dismissals", "bad" if dismissals >= 3 else ""),
+            _card("Dot Ball %", f"{100.0 * (mu['total_runs'] == 0).mean():.1f}%", "% of balls faced scoring 0 runs"),
         ])
         st.markdown(f'<div class="grid-4">{mu_html}</div>', unsafe_allow_html=True)
 
