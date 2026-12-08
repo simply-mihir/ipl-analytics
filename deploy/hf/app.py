@@ -28,4 +28,15 @@ except ImportError:
     pass
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
+    import socket
+
+    print("ENV", {k: v for k, v in os.environ.items() if "PORT" in k or "GRADIO" in k or "SPACE" in k}, flush=True)
+
+    def _free(port: int) -> bool:
+        with socket.socket() as s:
+            return s.connect_ex(("127.0.0.1", port)) != 0
+
+    preferred = [int(os.environ[k]) for k in ("GRADIO_SERVER_PORT", "PORT") if os.environ.get(k)] + [7860, 7861]
+    print("PORT STATUS", {p: ("free" if _free(p) else "busy") for p in dict.fromkeys(preferred)}, flush=True)
+    port = next((p for p in preferred if _free(p)), 7860)
+    uvicorn.run(app, host="0.0.0.0", port=port)
