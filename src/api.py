@@ -1,0 +1,268 @@
+"""
+src.api
+=======
+FastAPI inference service for IPL Analytics.
+
+Endpoints:
+  GET  /health                     - Service health & loaded model metadata
+  POST /v1/predict/live            - Live 2nd-innings win probability + Shapley drivers
+  POST /v1/predict/first-innings   - Live 1st-innings projected score + 80% PI
+  POST /v1/predict/prematch        - Pre-match score & win probability forecast
+  GET  /v1/matches/{match_id}/replay - Ball-by-ball replay + Win Probability Added (WPA)
+
+Run locally:
+    uvicorn src.api:app --reload --port 8000
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException
+import joblib
+import pandas as pd
+from pydantic import BaseModel, Field
+
+from .data_loader import load_processed_or_build
+from .live_features import (
+    FIRST_INNINGS_LIVE_COLS,
+    LIVE_FEATURE_COLS,
+    compute_first_innings_state_features,
+    compute_live_state_features,
+)
+from .models import load_all, load_first_innings_model
+from .replay import (
+    build_live_context_lookup,
+    explain_live_prediction,
+    player_wpa_summary,
+    replay_match,
+    top_turning_points,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+app = FastAPI(
+    title="IPL Analytics Inference API",
+    version="2.0.0",
+    description="Calibrated live win-probability, 1st-innings projection, pre-match forecasting, and WPA match replay API.",
+)
+
+
+@lru_cache(maxsize=1)
+def _artifacts():
+    score_model, win_model, live_model, store = load_all(ROOT / "models")
+    inn1_model = load_first_innings_model(ROOT / "models")
+    metrics = joblib.load(ROOT / "models" / "metrics.joblib")
+    matches, deliveries, innings = load_processed_or_build(
+        raw_dir=ROOT / "data" / "raw",
+        processed_dir=ROOT / "data" / "processed",
+    )
+    context = build_live_context_lookup(innings)
+    return {
+        "score_model": score_model,
+        "win_model": win_model,
+        "live_model": live_model,
+        "inn1_model": inn1_model,
+        "store": store,
+        "metrics": metrics,
+        "matches": matches,
+        "deliveries": deliveries,
+        "innings": innings,
+        "context": context,
+    }
+
+
+class LiveChaseRequest(BaseModel):
+    chasing_team: str
+    bowling_team: str
+    venue: str
+    target: int = Field(..., ge=1, le=400)
+    current_score: int = Field(..., ge=0, le=450)
+    wickets_lost: int = Field(..., ge=0, le=10)
+    legal_balls_done: int = Field(..., ge=0, le=120)
+    include_drivers: bool = True
+
+
+class FirstInningsRequest(BaseModel):
+    batting_team: str
+    bowling_team: str
+    venue: str
+    current_score: int = Field(..., ge=0, le=400)
+    wickets_lost: int = Field(..., ge=0, le=10)
+    legal_balls_done: int = Field(..., ge=1, le=120)
+    runs_last_30_balls: Optional[float] = Field(None, ge=0, le=180)
+    wickets_last_30_balls: int = Field(1, ge=0, le=10)
+
+
+class PreMatchRequest(BaseModel):
+    batting_team: str
+    bowling_team: str
+    venue: str
+
+
+@app.get("/health")
+def health():
+    art = _artifacts()
+    return {
+        "status": "ok",
+        "version": app.version,
+        "models_loaded": [
+            "score_model",
+            "winprob_model",
+            "live_winprob_model",
+            "first_innings_score_model",
+        ],
+        "teams_count": len(art["store"].teams),
+        "venues_count": len(art["store"].venues),
+        "live_log_loss": round(art["metrics"]["live_winprob_model"]["log_loss"], 4),
+        "live_brier": round(art["metrics"]["live_winprob_model"]["brier_score"], 4),
+    }
+
+
+@app.post("/v1/predict/live")
+def predict_live(req: LiveChaseRequest):
+    if req.chasing_team == req.bowling_team:
+        raise HTTPException(status_code=422, detail="chasing_team and bowling_team must differ.")
+
+    art = _artifacts()
+    ctx = art["context"]
+    g_mean = ctx["global_mean"]
+    v_avg = float(ctx["venue_avg"].get(req.venue, g_mean))
+    c_str = float(ctx["chasing_strength"].get(req.chasing_team, g_mean))
+    b_str = float(ctx["bowling_strength"].get(req.bowling_team, g_mean))
+
+    feats = compute_live_state_features(
+        target=req.target,
+        current_score=req.current_score,
+        wickets_lost=req.wickets_lost,
+        legal_balls_done=req.legal_balls_done,
+        venue_avg=v_avg,
+        chasing_team_strength=c_str,
+        bowling_team_strength=b_str,
+    )
+    X = pd.DataFrame([feats])[LIVE_FEATURE_COLS].values
+    p_chase = float(art["live_model"].predict_proba(X)[0, 1])
+
+    resp = {
+        "chasing_team": req.chasing_team,
+        "bowling_team": req.bowling_team,
+        "venue": req.venue,
+        "p_chasing_win": round(p_chase, 4),
+        "p_bowling_win": round(1.0 - p_chase, 4),
+        "chase_state": {
+            "runs_to_win": int(feats["runs_to_win"]),
+            "balls_remaining": int(feats["balls_remaining"]),
+            "wickets_in_hand": int(feats["wickets_in_hand"]),
+            "current_run_rate": round(feats["current_run_rate"], 2),
+            "required_run_rate": round(feats["required_run_rate"], 2),
+        },
+    }
+    if req.include_drivers:
+        resp["drivers"] = explain_live_prediction(
+            art["live_model"],
+            target=req.target,
+            current_score=req.current_score,
+            wickets_lost=req.wickets_lost,
+            legal_balls_done=req.legal_balls_done,
+            venue_avg=v_avg,
+            chasing_team_strength=c_str,
+            bowling_team_strength=b_str,
+        )
+    return resp
+
+
+@app.post("/v1/predict/first-innings")
+def predict_first_innings(req: FirstInningsRequest):
+    if req.batting_team == req.bowling_team:
+        raise HTTPException(status_code=422, detail="batting_team and bowling_team must differ.")
+
+    art = _artifacts()
+    ctx = art["context"]
+    g_mean = ctx["global_mean"]
+    v_avg = float(ctx["venue_avg"].get(req.venue, g_mean))
+    bat_str = float(ctx["chasing_strength"].get(req.batting_team, g_mean))
+    bowl_str = float(ctx["bowling_strength"].get(req.bowling_team, g_mean))
+
+    feats = compute_first_innings_state_features(
+        current_score=req.current_score,
+        wickets_lost=req.wickets_lost,
+        legal_balls_done=req.legal_balls_done,
+        runs_last_30_balls=req.runs_last_30_balls,
+        wickets_last_30_balls=req.wickets_last_30_balls,
+        venue_avg=v_avg,
+        batting_team_strength=bat_str,
+        bowling_team_strength=bowl_str,
+    )
+    X = pd.DataFrame([feats])[FIRST_INNINGS_LIVE_COLS].values
+    proj = max(float(req.current_score), float(art["inn1_model"].predict(X)[0]))
+
+    overs_done = req.legal_balls_done / 6.0
+    stage_stds = art["metrics"]["first_innings_score_model"].get("stage_resid_std", {})
+    bucket = "0-5" if overs_done <= 5 else "5-10" if overs_done <= 10 else "10-15" if overs_done <= 15 else "15-20"
+    sigma = float(stage_stds.get(bucket, art["metrics"]["first_innings_score_model"]["resid_std"]))
+    lo = max(float(req.current_score), proj - 1.282 * sigma)
+    hi = proj + 1.282 * sigma
+
+    return {
+        "batting_team": req.batting_team,
+        "bowling_team": req.bowling_team,
+        "venue": req.venue,
+        "projected_total": round(proj, 1),
+        "pi_80_low": round(lo, 1),
+        "pi_80_high": round(hi, 1),
+        "current_run_rate": round(feats["current_run_rate"], 2),
+        "balls_remaining": int(feats["balls_remaining"]),
+    }
+
+
+@app.post("/v1/predict/prematch")
+def predict_prematch(req: PreMatchRequest):
+    if req.batting_team == req.bowling_team:
+        raise HTTPException(status_code=422, detail="batting_team and bowling_team must differ.")
+
+    art = _artifacts()
+    store = art["store"]
+    f1 = store.row(req.batting_team, req.bowling_team, req.venue)
+    f2 = store.row(req.bowling_team, req.batting_team, req.venue)
+
+    pred1 = float(art["score_model"].predict(f1.values)[0])
+    pred2 = float(art["score_model"].predict(f2.values)[0])
+    sigma = float(art["metrics"]["score_model"]["resid_std"])
+    p_bat_win = float(art["win_model"].predict_proba(f1.values)[0, 1])
+
+    return {
+        "batting_team": req.batting_team,
+        "bowling_team": req.bowling_team,
+        "venue": req.venue,
+        "projected_innings_1": round(pred1, 1),
+        "innings_1_pi_80": [round(pred1 - 1.282 * sigma, 1), round(pred1 + 1.282 * sigma, 1)],
+        "projected_innings_2": round(pred2, 1),
+        "p_batting_team_win": round(p_bat_win, 4),
+        "p_bowling_team_win": round(1.0 - p_bat_win, 4),
+    }
+
+
+@app.get("/v1/matches/{match_id}/replay")
+def get_match_replay(match_id: int, top_n: int = 5):
+    art = _artifacts()
+    try:
+        summary, df = replay_match(
+            match_id,
+            art["matches"],
+            art["deliveries"],
+            art["live_model"],
+            art["context"],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    turns = top_turning_points(df, n=top_n)
+    bat_wpa, bowl_wpa = player_wpa_summary(df)
+    return {
+        "summary": summary,
+        "turning_points": turns.to_dict(orient="records"),
+        "top_batters_wpa": bat_wpa.head(5).to_dict(orient="records"),
+        "top_bowlers_wpa": bowl_wpa.head(5).to_dict(orient="records"),
+        "timeline": df[["over_label", "over_decimal", "cum_runs", "cum_wkts", "p_chase", "wpa"]].to_dict(orient="records"),
+    }

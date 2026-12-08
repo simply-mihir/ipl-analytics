@@ -31,7 +31,6 @@ work unchanged:
 from __future__ import annotations
 
 from pathlib import Path
-import warnings
 import pandas as pd
 
 # ---------------------------------------------------------------------------
@@ -277,18 +276,48 @@ def load_matches_and_deliveries(raw_dir: Path = RAW_DIR):
     )
 
 
+def is_true_wicket(deliveries: pd.DataFrame) -> pd.Series:
+    """Return boolean Series marking actual wickets (excluding 'retired hurt')."""
+    dismissed = deliveries["player_dismissed"].notna()
+    if "dismissal_kind" in deliveries.columns:
+        not_retired_hurt = (
+            deliveries["dismissal_kind"].fillna("").str.lower() != "retired hurt"
+        )
+        return dismissed & not_retired_hurt
+    return dismissed
+
+
 def build_innings_totals(deliveries: pd.DataFrame,
-                         matches:    pd.DataFrame) -> pd.DataFrame:
-    """One row per (match, innings) with total runs and wickets."""
+                         matches:    pd.DataFrame,
+                         include_super_overs: bool = False) -> pd.DataFrame:
+    """One row per (match, innings) with total runs, true wickets, and legal balls.
+
+    By default excludes Super Overs (inning > 2) and excludes 'retired hurt'
+    from wicket counts.
+    """
+    d = deliveries.copy()
+    if not include_super_overs:
+        d = d[d["inning"].isin([1, 2])].copy()
+
+    d["_is_wicket"] = is_true_wicket(d).astype(int)
+    if "valid_ball" in d.columns:
+        d["_legal_ball"] = d["valid_ball"].fillna(1).astype(int)
+    else:
+        d["_legal_ball"] = 1
+
     agg = (
-        deliveries.groupby(["match_id", "inning", "batting_team", "bowling_team"],
-                           as_index=False)
-        .agg(innings_total=("total_runs", "sum"),
-             wickets=("player_dismissed", "count"))
+        d.groupby(["match_id", "inning", "batting_team", "bowling_team"],
+                  as_index=False)
+        .agg(
+            innings_total=("total_runs", "sum"),
+            wickets=("_is_wicket", "sum"),
+            legal_balls=("_legal_ball", "sum"),
+        )
     )
-    # Attach season + venue
+    # Attach season, date, and venue
+    meta_cols = [c for c in ("id", "date", "season", "venue") if c in matches.columns]
     agg = agg.merge(
-        matches[["id", "season", "venue"]],
+        matches[meta_cols],
         left_on="match_id", right_on="id", how="left",
     ).drop(columns=["id"])
     return agg
