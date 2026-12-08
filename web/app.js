@@ -12,6 +12,29 @@
     "Rajasthan Royals": ["RR", "#ec4899"], "Sunrisers Hyderabad": ["SRH", "#f97316"],
     "Gujarat Titans": ["GT", "#38bdf8"], "Lucknow Super Giants": ["LSG", "#06b6d4"],
   };
+
+  /* ---- team themes: [name, bg, bg2, ar, lr, l2r, g1, g2, h1, h2, b1, b2, a, mid, deep, l, l2, l3, l4] ---- */
+  const K = ["bg","bg2","ar","lr","l2r","g1","g2","h1","h2","b1","b2","a","mid","deep","l","l2","l3","l4"];
+  const THEMES = {
+    "Chennai Super Kings": ["#1a1300","#4a3a00","234,179,8","250,204,21","253,224,71","#eab308","#0ea5e9","#fde047","#f59e0b","#a16207","#713f12","#a16207","#713f12","#422006","#facc15","#fde047","#fef08a","#fef9c3"],
+    "Mumbai Indians": ["#030b1f","#0f2a6b","37,99,235","96,165,250","147,197,253","#1d4ed8","#fbbf24","#fcd34d","#f59e0b","#1d4ed8","#1e3a8a","#1d4ed8","#1e3a8a","#0a1650","#60a5fa","#93c5fd","#bfdbfe","#dbeafe"],
+    "Royal Challengers Bengaluru": ["#150407","#5b0f14","220,38,38","248,113,113","252,165,165","#dc2626","#fbbf24","#fcd34d","#fbbf24","#b91c1c","#7f1d1d","#b91c1c","#7f1d1d","#450a0a","#f87171","#fca5a5","#fecaca","#fee2e2"],
+    "Kolkata Knight Riders": ["#0d0618","#34186b","124,58,237","167,139,250","196,181,253","#7c3aed","#fbbf24","#fcd34d","#f59e0b","#6d28d9","#4c1d95","#6d28d9","#4c1d95","#2e1065","#a78bfa","#c4b5fd","#ddd6fe","#ede9fe"],
+    "Delhi Capitals": ["#040f2b","#12408f","59,130,246","96,165,250","147,197,253","#3b82f6","#ef4444","#fca5a5","#f87171","#1d4ed8","#1e3a8a","#1d4ed8","#1e3a8a","#0a1650","#60a5fa","#93c5fd","#bfdbfe","#dbeafe"],
+    "Rajasthan Royals": ["#18051a","#6b1250","219,39,119","244,114,182","249,168,212","#db2777","#3b82f6","#f9a8d4","#f472b6","#be185d","#831843","#be185d","#831843","#500724","#f472b6","#f9a8d4","#fbcfe8","#fce7f3"],
+    "Punjab Kings": ["#170506","#5e0d12","239,68,68","248,113,113","252,165,165","#ef4444","#e5e7eb","#fecaca","#f87171","#b91c1c","#7f1d1d","#b91c1c","#7f1d1d","#450a0a","#f87171","#fca5a5","#fecaca","#fee2e2"],
+    "Sunrisers Hyderabad": ["#1a0a02","#6b2a06","249,115,22","251,146,60","253,186,116","#f97316","#fbbf24","#fdba74","#fb923c","#c2410c","#7c2d12","#c2410c","#7c2d12","#431407","#fb923c","#fdba74","#fed7aa","#ffedd5"],
+    "Gujarat Titans": ["#050a1a","#122a5e","14,165,233","56,189,248","125,211,252","#0ea5e9","#d4a017","#fcd34d","#f59e0b","#0369a1","#0c4a6e","#0369a1","#0c4a6e","#082f49","#38bdf8","#7dd3fc","#bae6fd","#e0f2fe"],
+    "Lucknow Super Giants": ["#04141a","#0c4a5c","6,182,212","34,211,238","103,232,249","#06b6d4","#f97316","#fdba74","#fb923c","#0e7490","#164e63","#0e7490","#164e63","#083344","#22d3ee","#67e8f9","#a5f3fc","#cffafe"],
+  };
+  let myTeam = "Mumbai Indians";
+  function applyTheme(team) {
+    const t = THEMES[team]; if (!t) return;
+    myTeam = team;
+    K.forEach((k, i) => document.documentElement.style.setProperty("--" + k, t[i]));
+    document.querySelectorAll("#teampick button").forEach((b) => b.classList.toggle("on", b.dataset.team === team));
+    try { localStorage.setItem("ipl-team", team); } catch (_) {}
+  }
   const ACTIVE = Object.keys(TEAMS);
   const PRIORITY_VENUES = [
     "Wankhede Stadium", "M Chinnaswamy Stadium", "MA Chidambaram Stadium", "Eden Gardens", "Arun Jaitley Stadium",
@@ -125,6 +148,13 @@
     fill.style.background = `linear-gradient(90deg, ${c}, ${c})`;
     $("pb-fill").parentElement.style.background = color(s.bowl, "#334155");
     const cs = r.chase_state;
+    const cs0 = cs;
+    const kc = (t, v, pillText, cls) => `<div class="kc"><div class="t"><span>${t}</span><span class="arr" aria-hidden="true">&#8599;</span></div><b>${v}</b><span class="pl ${cls || ""}">${pillText}</span></div>`;
+    $("kcards").innerHTML =
+      kc(`${esc(abbr(s.chase))} win probability`, pct(left, 0), left >= 0.5 ? "&#9650; favoured" : "&#9660; behind", left >= 0.5 ? "up" : "dn") +
+      kc("Runs to win", cs0.runs_to_win, `off ${cs0.balls_remaining} balls`) +
+      kc("Required run rate", cs0.required_run_rate.toFixed(2), `current ${cs0.current_run_rate.toFixed(2)}`, cs0.required_run_rate > cs0.current_run_rate ? "dn" : "up") +
+      kc("Wickets in hand", cs0.wickets_in_hand, `${s.wkts} lost`);
     $("chips").innerHTML = [
       ["Required RR", cs.required_run_rate.toFixed(2)], ["Current RR", cs.current_run_rate.toFixed(2)],
       ["Wickets in hand", `${cs.wickets_in_hand}/10`], ["Balls left", cs.balls_remaining],
@@ -211,7 +241,76 @@
     compute();
   }
 
+
+  /* ---- tabs, team picker, phases, share, scroll effects ---- */
+  function showTab(id) {
+    document.querySelectorAll("[data-tab]").forEach((p) => { p.hidden = p.dataset.tab !== id; });
+    document.querySelectorAll("#tabs button").forEach((b) => { const on = b.dataset.go === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    document.querySelectorAll("[data-tab]:not([hidden])").forEach(observe);
+    if (id === "phases") loadPhases();
+    try { history.replaceState(null, "", "#" + id); } catch (_) {}
+  }
+  let io = null;
+  function observe(n) {
+    if (!("IntersectionObserver" in window)) { n.classList.add("in"); return; }
+    if (!io) io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.08 });
+    io.observe(n);
+  }
+  let phasesLoaded = false, phaseData = null, phaseEra = "new";
+  function renderPhases() {
+    if (!phaseData) return;
+    const era = phaseEra === "new" ? ">= 2023" : "< 2023";
+    const rows = phaseData.by_phase.filter((r) => r.era === era);
+    $("ph-cards").innerHTML = rows.map((r) =>
+      `<div class="kc"><div class="t"><span>${esc(r.phase)}</span></div><b>${r.runs_per_over.toFixed(1)}</b><span class="pl">runs/over</span> <span class="pl">${r.boundary_pct.toFixed(1)}% boundaries</span> <span class="pl dn">${(r.wickets_per_over).toFixed(2)} wkts/over</span></div>`).join("");
+    const d = phaseData.drift || [];
+    const num = (x) => x.psi;
+    const key = (x) => String(x.phase || "phase");
+    const max = Math.max(0.3, ...d.map((x) => num(x) || 0));
+    $("ph-drift").innerHTML = d.map((x) => barRow(key(x) + " (" + x.status + ")", num(x) || 0, (num(x) || 0).toFixed(3), max, "var(--l)", false)).join("");
+    $("ph-note").textContent = "Scoring shifted sharply after the 2023 Impact Player rule, which is why the project monitors drift instead of assuming old data still applies.";
+  }
+  async function loadPhases() {
+    if (phasesLoaded) return;
+    try { phaseData = await call("/v1/analytics/phases"); phasesLoaded = true; renderPhases(); }
+    catch (e) { $("ph-cards").innerHTML = `<p class="err-msg">Could not load phase analytics (${esc(e.message)}).</p>`; }
+  }
+  function setupChrome() {
+    const pick = $("teampick");
+    ACTIVE.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.team = t; b.textContent = abbr(t); b.title = t; b.style.background = THEMES[t][9];
+      b.addEventListener("click", () => {
+        applyTheme(t);
+        if (el.chase.options.length) {
+          if (el.bowl.value === t) el.bowl.value = el.chase.value;
+          el.chase.value = t; document.querySelectorAll("#presets button").forEach((x) => x.classList.remove("on")); schedule();
+        }
+      });
+      pick.appendChild(b);
+    });
+    let saved = null; try { saved = localStorage.getItem("ipl-team"); } catch (_) {}
+    applyTheme(THEMES[saved] ? saved : "Mumbai Indians");
+    document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.go)));
+    const h = location.hash.slice(1);
+    showTab(document.querySelector(`#tabs [data-go="${h}"]`) ? h : "live");
+    document.querySelectorAll("#ph-era button").forEach((b) => b.addEventListener("click", () => {
+      phaseEra = b.dataset.era; document.querySelectorAll("#ph-era button").forEach((x) => x.classList.toggle("on", x === b)); renderPhases();
+    }));
+    document.querySelectorAll(".heat").forEach((h2) => { h2.innerHTML = Array.from({ length: 48 }, (_, i) => `<i style="--o:${[.12,.25,.45,.7,.9][(i * 7 + Math.floor(i / 8) * 3) % 5]}"></i>`).join(""); });
+    $("share").addEventListener("click", async () => {
+      const b = $("share"); const url = location.href.split("#")[0];
+      try { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; } catch (_) { b.textContent = "Copy the address bar"; }
+      setTimeout(() => { b.textContent = "Share report"; }, 2000);
+    });
+    const root = document.documentElement;
+    const onScroll = () => root.style.setProperty("--sp", Math.min(1, window.scrollY / 420).toFixed(3));
+    window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+    document.querySelectorAll("#deeper,.rv").forEach((n) => { if (!n.closest("[hidden]")) observe(n); });
+  }
+
   async function init() {
+    setupChrome();
     syncOutputs();
     try {
       const health = await waitForApi();

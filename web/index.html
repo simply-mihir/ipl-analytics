@@ -8,24 +8,28 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div class="wrap top-in">
-    <div>
-      <h1>IPL Match Intelligence</h1>
-      <p class="sub">Live win probability, next-ball outcomes and player impact. Every number below is fetched from a hosted model API, evaluated on a chronological hold-out.</p>
+<div class="blob b1" aria-hidden="true"></div><div class="blob b2" aria-hidden="true"></div>
+<header class="top wrap">
+  <div class="bar g">
+    <div class="brand"><svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="var(--l)" stroke-width="3"/><path d="M6 17 L11 12 L15 15 L22 7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>IPL Match Intelligence</div>
+    <div class="bar-r">
+      <div id="status" class="status wake"><span class="dot"></span><span id="status-text">Connecting to the model API...</span></div>
+      <button type="button" class="btn sm" id="share">Share report</button>
     </div>
-    <nav class="links">
-      <a href="https://ipl-analytics-20.streamlit.app/" target="_blank" rel="noopener">Full dashboard</a>
-      <a href="https://simply-mihir-ipl-analytics-api.hf.space/docs" target="_blank" rel="noopener">API docs</a>
-      <a href="https://github.com/simply-mihir/ipl-analytics" target="_blank" rel="noopener">GitHub</a>
-    </nav>
   </div>
-  <div class="wrap"><div id="status" class="status wake"><span class="dot"></span><span id="status-text">Connecting to the model API...</span></div></div>
+  <div class="hero">
+    <span class="pill">Live win probability · replay · drift monitoring</span>
+    <h1>Every ball of an IPL chase, <em>explained.</em></h1>
+    <p class="sub">A chronological, leakage-free model of 283,678 deliveries, with honest baselines, confidence intervals and the negative results left in. Every number below is fetched from a hosted model API.</p>
+  </div>
+  <div class="teampick" id="teampick"><span class="k">Pick your team</span></div>
 </header>
 
 <main class="wrap">
-  <section class="panel">
+  <nav class="tabs g" id="tabs" aria-label="Dashboard sections"><button type="button" data-go="live" class="on" aria-pressed="true">Live In-Match</button><button type="button" data-go="replay" aria-pressed="false">Replay &amp; WPA</button><button type="button" data-go="next" aria-pressed="false">Next Ball</button><button type="button" data-go="players" aria-pressed="false">Player Impact</button><button type="button" data-go="phases" aria-pressed="false">Phases</button><button type="button" data-go="match" aria-pressed="false">Matchups</button><button type="button" data-go="pre" aria-pressed="false">Pre-Match</button><button type="button" data-go="card" aria-pressed="false">Model Card</button></nav>
+  <section class="panel g rv" id="tab-live" data-tab="live">
     <h2>Live chase</h2>
+    <div class="kcards" id="kcards" aria-live="polite"></div>
     <div class="presets" id="presets"></div>
     <div class="grid2">
       <form id="controls" class="controls" autocomplete="off">
@@ -58,8 +62,14 @@
       </div>
     </div>
   </section>
-
-  <section class="panel">
+  <section class="panel g rv" id="tab-replay" data-tab="replay" hidden>
+    <h2>Replay &amp; WPA</h2>
+    <p class="lead">Every delivery of a held-out chase is scored by how much it moved the chasing side's win probability. Scrub or auto-play any chase, see its biggest turning points and the batters and bowlers who added the most.</p>
+    <div class="facts"><div class="fact"><b>Ball by ball</b><span>win probability after every delivery</span></div><div class="fact"><b>WPA</b><span>credited to the batter on strike and the bowler</span></div><div class="fact"><b>Held-out</b><span>demo chases are the most dramatic 2023+ matches</span></div></div>
+    <p class="note">The scrubber and auto-play live in the full dashboard. The same data is served by <code>GET /v1/matches/{id}/replay</code>.</p>
+    <a class="btn" href="https://ipl-analytics-20.streamlit.app/" target="_blank" rel="noopener">Open the replay in Streamlit &#8599;</a>
+  </section>
+  <section class="panel g rv" id="tab-next" data-tab="next" hidden>
     <h2>What happens next</h2>
     <p class="note">Next-delivery outcome model plus 1,500 simulated next overs for the situation above. Optionally name a batter and bowler.</p>
     <div class="two nb-pick">
@@ -79,8 +89,7 @@
       </div>
     </div>
   </section>
-
-  <section class="panel">
+  <section class="panel g rv" id="tab-players" data-tab="players" hidden>
     <h2>Player impact <small>win probability added in chases</small></h2>
     <div class="seg" id="pi-controls">
       <button data-role="bat" class="on">Batters</button>
@@ -92,8 +101,47 @@
     <div id="pi-bars" class="bars"></div>
     <p class="note">Every delivery of every chase is credited to the batter on strike and the bowler by how much it moved the live win probability. Seasons before 2023 were in the model's training data, so use the held-out view for an out-of-sample ranking.</p>
   </section>
-</main>
+  <section class="panel g rv" id="tab-phases" data-tab="phases" hidden>
+    <h2>Phase analytics <small>powerplay, middle overs, death</small></h2>
+    <div class="seg" id="ph-era"><button data-era="new" class="on">2023+ (Impact Player era)</button><button data-era="old">Before 2023</button></div>
+    <div id="ph-cards" class="kcards"></div>
+    <h3>Scoring drift between eras <small>(PSI above 0.25 is a significant shift)</small></h3>
+    <div id="ph-drift" class="bars"></div>
+    <p class="note" id="ph-note"></p>
+  </section>
+  <section class="panel g rv" id="tab-match" data-tab="match" hidden>
+    <h2>Matchups</h2>
+    <p class="lead">Batter versus bowler head-to-head, with small samples shrunk toward the league mean so thin cells stay uncertain rather than misleading.</p>
+    <div class="heat" aria-hidden="true"></div>
+    <p class="note">Illustrative grid. The real, searchable matchup table is in the full dashboard.</p>
+    <a class="btn" href="https://ipl-analytics-20.streamlit.app/" target="_blank" rel="noopener">Explore matchups in Streamlit &#8599;</a>
+  </section>
+  <section class="panel g rv" id="tab-pre" data-tab="pre" hidden>
+    <h2>Pre-match</h2>
+    <div class="facts"><div class="fact"><b>50.2%</b><span>win probability accuracy (CI 43.9–56.1) vs a 49.4% base rate: no signal from franchise and venue alone</span></div><div class="fact"><b>RMSE 35.7</b><span>pre-match first-innings score, rolling league par. No learned model beat it</span></div><div class="fact"><b>RMSE 24.9</b><span>live first-innings projection (CI 22.8–26.8) vs 32.6 for run-rate extrapolation</span></div></div>
+    <p class="note">Reported plainly: before a ball is bowled the teams are close to a coin flip, so the project does not ship a pre-match favourite.</p>
+  </section>
+  <section class="panel g rv" id="tab-card" data-tab="card" hidden>
+    <h2>Model card</h2>
+    <div class="facts"><div class="fact"><b>79.9%</b><span>live accuracy, 95% CI 76.4–83.5 on 237 held-out matches</span></div><div class="fact"><b>0.418</b><span>log-loss vs 0.441 for a four-variable logistic baseline</span></div><div class="fact"><b>1.482</b><span>next-ball log-loss vs 1.506 (by over) and 1.536 (league)</span></div></div>
+    <div class="callout"><b>Negative result</b> Adding batter and bowler identities to the live model gave no reliable gain (paired log-loss difference -0.001, CI -0.005 to +0.002), so the simpler chase-state model ships.</div>
+    <div class="callout"><b>What I learned</b> Random splits and global Elo inflated pre-match accuracy to about 67%; the true level is about 50%. A 2 KB logistic regression beat a 9.6 MB boosted ensemble.</div>
+    <a class="btn" href="https://github.com/simply-mihir/ipl-analytics/blob/main/docs/MODEL_CARD.md" target="_blank" rel="noopener">Read the full model card &#8599;</a>
+  </section>
 
+  <section class="panel g rv deeper" id="deeper">
+    <h2>Go deeper</h2>
+    <p class="lead">Same model, three ways in. Try it, query it, or read how it was built.</p>
+    <div class="linkgrid">
+      <a class="lk" href="https://ipl-analytics-20.streamlit.app/" target="_blank" rel="noopener"><span>Streamlit dashboard<small>All 8 interactive tabs</small></span><i aria-hidden="true">&#8599;</i></a>
+      <a class="lk" href="https://simply-mihir-ipl-analytics-api.hf.space/docs" target="_blank" rel="noopener"><span>API docs (Swagger)<small>May take a minute to wake</small></span><i aria-hidden="true">&#8599;</i></a>
+      <a class="lk" href="https://github.com/simply-mihir/ipl-analytics" target="_blank" rel="noopener"><span>GitHub repository<small>Code, tests, CI</small></span><i aria-hidden="true">&#8599;</i></a>
+      <a class="lk" href="https://github.com/simply-mihir/ipl-analytics/blob/main/docs/MODEL_CARD.md" target="_blank" rel="noopener"><span>Model card<small>Including what did not work</small></span><i aria-hidden="true">&#8599;</i></a>
+      <a class="lk" href="https://github.com/simply-mihir/ipl-analytics/blob/main/docs/DEMO_SCRIPT.md" target="_blank" rel="noopener"><span>Demo walkthrough<small>Captioned, under 3 minutes</small></span><i aria-hidden="true">&#8599;</i></a>
+      <a class="lk" href="https://simply-mihir-ipl-analytics-api.hf.space/v1/metadata" target="_blank" rel="noopener"><span>Raw API metadata<small>Teams, venues, provenance</small></span><i aria-hidden="true">&#8599;</i></a>
+    </div>
+  </section>
+</main>
 <footer class="wrap foot">
   <p>Honest scale check: the live model scores 79.9% accuracy (95% CI 76.4–83.5) and log-loss 0.418 on 237 held-out matches, only modestly better than a four-variable logistic baseline. Single-delivery outcomes are mostly luck. Built by <a href="https://github.com/simply-mihir" target="_blank" rel="noopener">simply-mihir</a>.</p>
 </footer>
