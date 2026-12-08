@@ -16,10 +16,13 @@ Run locally:
 from __future__ import annotations
 
 from functools import lru_cache
+import json
+import logging
 from pathlib import Path
+import time
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 import joblib
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -32,6 +35,7 @@ from .live_features import (
     compute_live_state_features,
 )
 from .models import load_all, load_first_innings_model
+from .monitoring import compute_era_drift_report
 from .replay import (
     build_live_context_lookup,
     explain_live_prediction,
@@ -41,12 +45,32 @@ from .replay import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+logger = logging.getLogger("ipl_analytics.api")
 
 app = FastAPI(
     title="IPL Analytics Inference API",
     version="2.0.0",
-    description="Calibrated live win-probability, 1st-innings projection, pre-match forecasting, and WPA match replay API.",
+    description="Calibrated live win-probability, 1st-innings projection, pre-match forecasting, drift monitoring, and WPA match replay API.",
 )
+
+
+@app.middleware("http")
+async def add_process_time_header(request: Request, call_next):
+    """Attach X-Process-Time-Ms header and emit structured JSON latency logs."""
+    t0 = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    response.headers["X-Process-Time-Ms"] = f"{elapsed_ms:.2f}"
+    logger.info(
+        json.dumps({
+            "event": "http_request",
+            "method": request.method,
+            "path": request.url.path,
+            "status": response.status_code,
+            "latency_ms": round(elapsed_ms, 2),
+        })
+    )
+    return response
 
 
 @lru_cache(maxsize=1)
@@ -266,3 +290,15 @@ def get_match_replay(match_id: int, top_n: int = 5):
         "top_bowlers_wpa": bowl_wpa.head(5).to_dict(orient="records"),
         "timeline": df[["over_label", "over_decimal", "cum_runs", "cum_wkts", "p_chase", "wpa"]].to_dict(orient="records"),
     }
+
+
+@app.get("/v1/monitoring/drift")
+def get_drift_report(split_season: int = 2023):
+    """Return PSI and KS-test concept-drift telemetry across IPL eras."""
+    art = _artifacts()
+    return compute_era_drift_report(
+        art["innings"],
+        art["deliveries"],
+        art["matches"],
+        split_season=split_season,
+    )

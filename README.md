@@ -12,7 +12,60 @@
 ## Live Demo & API
 
 - **Interactive Dashboard:** [ipl-analytics-20.streamlit.app](https://ipl-analytics-20.streamlit.app/) · or run locally with `streamlit run app/streamlit_app.py`
-- **REST Inference API:** `uvicorn src.api:app --port 8000` (OpenAPI docs at `/docs`)
+- **REST Inference API:** `uvicorn src.api:app --port 8000` (OpenAPI docs at `/docs`, includes `X-Process-Time-Ms` latency telemetry)
+
+![IPL Match Intelligence Preview](reports/figures/hero_dashboard_preview.png)
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    A["Data Sources<br/>(Kaggle IPL.csv / Cricsheet.org ETL)"] --> B["Canonical Loader<br/>(src/data_loader.py)<br/>Rebrands · 59→36 Venues · True Wickets"]
+    B --> C["Causal Feature Store<br/>(src/features.py & live_features.py)<br/>Zero Future Leakage · EWMA · Rolling Par"]
+    C --> D["Temporal Walk-Forward Training<br/>(src/models.py)<br/>2008–2022 Train · 2023–2026 Holdout"]
+    D --> E["Versioned Artifacts<br/>4 Models (.joblib) · Parquet Cache"]
+    E --> F["FastAPI Service<br/>(src/api.py)<br/>Pydantic · Latency Middleware"]
+    E --> G["Streamlit Dashboard<br/>(app/streamlit_app.py)<br/>Live · WPA Replay · Shapley · Drift"]
+    E --> H["Concept-Drift Monitor<br/>(src/monitoring.py)<br/>PSI + KS-Test (Impact Player Era)"]
+```
+
+---
+
+## Latency Benchmarks & Concept-Drift Telemetry
+
+### FastAPI Inference Latency (`scripts/benchmark_api.py`, `n=100`)
+
+| Endpoint / Workload | p50 | p95 | p99 | Throughput |
+|---|---:|---:|---:|---:|
+| `POST /v1/predict/prematch` | **8.6 ms** | 16.3 ms | 28.3 ms | **103.4 req/s** |
+| `POST /v1/predict/first-innings` | **11.0 ms** | 18.0 ms | 19.7 ms | **84.5 req/s** |
+| `POST /v1/predict/live` (calibrated 5-fold ensemble) | **34.6 ms** | 51.2 ms | 64.1 ms | **26.7 req/s** |
+| `POST /v1/predict/live` (+ exact 32-coalition Shapley drivers) | **63.4 ms** | 91.9 ms | 128.2 ms | **14.4 req/s** |
+
+### Quantitative Concept-Drift Audit (2008–2022 vs. 2023–2026 Impact Player Era)
+
+Exposed live via `GET /v1/monitoring/drift` and visualized in the dashboard's **Model Card** tab (`src/monitoring.py`):
+
+| Metric | 2008–2022 Mean | 2023–2026 Mean | Shift | PSI | KS p-value | Status |
+|---|---:|---:|---:|---:|---:|---|
+| **1st-Innings Total** | 162.4 runs | **186.7 runs** | **+24.3** | **0.598** | 4.8e-19 | `SIGNIFICANT_DRIFT` |
+| **2nd-Innings Total** | 149.3 runs | **173.0 runs** | **+23.8** | **0.583** | 2.1e-17 | `SIGNIFICANT_DRIFT` |
+| **Powerplay Runs (Ov 1–6)** | 45.9 runs | **55.9 runs** | **+10.0** | **0.571** | 2.5e-38 | `SIGNIFICANT_DRIFT` |
+| **Boundary Rate (4s + 6s)** | 16.1% | **20.0%** | **+3.9 pp** | **0.601** | 1.0e-31 | `SIGNIFICANT_DRIFT` |
+
+---
+
+## Key Engineering Decisions & Tradeoffs
+
+| Decision | Tradeoff / Alternative Rejected | Why This Approach Wins |
+|---|---|---|
+| **Chronological walk-forward split + causal features** | Random 80/20 split with global Elo/H2H | Eliminates future leakage that artificially inflated pre-match accuracy from ~50% to 67%. |
+| **Detrended Ridge (`rolling par + residual`)** | Raw target Ridge / GBDT | Directly mitigates the +24.3 run Impact Player regime shift (`PSI = 0.598`), cutting RMSE from 39.6 → 36.7. |
+| **Match-group-aware Isotonic Calibration** | Raw `HistGradientBoostingClassifier` probabilities | Slashes live Log-Loss from **0.830 → 0.515** without leaking balls across calibration folds. |
+| **Grouped exact Shapley ($2^5$ vectorized coalitions)** | Raw TreeSHAP on 21 collinear features | Works natively on `CalibratedClassifierCV`, avoids splitting credit across collinear features (`balls_remaining`, `log_balls_remaining`), and satisfies exact efficiency in ~30 ms. |
+| **Shared `src/live_features.py` serving contract** | Separate feature formulas in Streamlit/API | Guarantees zero training-serving skew, enforced by automated parity tests in CI. |
 
 ---
 
@@ -126,10 +179,16 @@ ruff check src app tests
 pytest -v
 ```
 
-### Retrain Models from Scratch
-Drop either `IPL.csv` (combined Kaggle format) or `matches.csv` + `deliveries.csv` into `data/raw/`, then run:
+### Retrain or Sync Latest Data from Cricsheet.org
 ```bash
+# Option 1: Automated ETL directly from official Cricsheet.org IPL JSON archive + retrain
+python scripts/sync_cricsheet.py --retrain
+
+# Option 2: Local Kaggle CSV (drop IPL.csv or matches.csv + deliveries.csv in data/raw/)
 python -c "from src.models import build_and_save_all; build_and_save_all(force_rebuild_data=True)"
+
+# Benchmark FastAPI p50/p95/p99 latency
+python scripts/benchmark_api.py --n 100
 ```
 
 ### Docker

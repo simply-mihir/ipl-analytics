@@ -35,6 +35,7 @@ from src.live_features import (  # noqa: E402
     compute_live_state_features,
 )
 from src.models import load_all, load_first_innings_model  # noqa: E402
+from src.monitoring import compute_era_drift_report  # noqa: E402
 from src.replay import (  # noqa: E402
     build_live_context_lookup,
     explain_live_prediction,
@@ -1001,9 +1002,50 @@ This engine also exposes a typed REST API (`uvicorn src.api:app --port 8000`) wi
 - `POST /v1/predict/first-innings` — Live 1st-innings projected score + stage-aware 80% PI
 - `POST /v1/predict/prematch` — Pre-match forecast
 - `GET  /v1/matches/{{match_id}}/replay` — Ball-by-ball replay + WPA player attribution
+- `GET  /v1/monitoring/drift` — PSI & KS-test concept-drift telemetry across IPL eras
 
 </div>
     """, unsafe_allow_html=True)
+
+    # Concept-Drift Monitor (PSI + KS Test: 2008-2022 vs 2023-2026 Impact Player Era)
+    st.markdown('<div class="section-label" style="margin-top:1.2rem;">Concept-Drift Monitor — Pre-2023 vs. Impact Player Era (2023–2026)</div>', unsafe_allow_html=True)
+    drift_rep = compute_era_drift_report(innings, deliveries, matches, split_season=2023)
+    drift_df = pd.DataFrame(drift_rep["metrics"])
+    drift_show = drift_df[["metric", "baseline_mean", "current_mean", "shift", "psi", "ks_stat", "status"]].rename(
+        columns={
+            "metric": "Metric",
+            "baseline_mean": "2008–2022 Mean",
+            "current_mean": "2023–2026 Mean",
+            "shift": "Shift",
+            "psi": "PSI",
+            "ks_stat": "KS Stat",
+            "status": "Drift Status",
+        }
+    )
+    st.dataframe(drift_show, use_container_width=True, hide_index=True)
+
+    trend_df = pd.DataFrame(drift_rep["season_trend"])
+    fig_drift = go.Figure()
+    fig_drift.add_vrect(
+        x0=2022.5, x1=max(trend_df["season"]) + 0.5,
+        fillcolor="rgba(239, 68, 68, 0.12)", line_width=0,
+        annotation_text="Impact Player Era (2023+)", annotation_position="top left",
+        annotation_font_color="#EF4444",
+    )
+    fig_drift.add_trace(
+        go.Scatter(
+            x=trend_df["season"],
+            y=trend_df["mean_inn1"],
+            mode="lines+markers",
+            line=dict(color="#F9CD05", width=3),
+            marker=dict(size=8, color="#F9CD05"),
+            name="Avg 1st-Innings Total",
+        )
+    )
+    fig_drift.update_xaxes(title="IPL Season")
+    fig_drift.update_yaxes(title="Mean 1st-Innings Runs")
+    _plotly_dark_layout(fig_drift, height=300, title="League Scoring Inflation Across IPL Seasons")
+    st.plotly_chart(fig_drift, use_container_width=True)
 
 st.markdown(
     '<div class="app-footer">IPL Match Intelligence · Point-in-time ML pipeline, isotonic calibration, WPA replay & FastAPI serving · '

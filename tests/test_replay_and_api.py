@@ -128,3 +128,57 @@ def test_fastapi_endpoints():
     r_rep = client.get(f"/v1/matches/{valid_mid}/replay")
     assert r_rep.status_code == 200
     assert len(r_rep.json()["timeline"]) > 0
+    assert "x-process-time-ms" in {k.lower() for k in r_rep.headers.keys()}
+
+    # Drift monitoring endpoint
+    r_drift = client.get("/v1/monitoring/drift")
+    assert r_drift.status_code == 200
+    drift_json = r_drift.json()
+    assert len(drift_json["metrics"]) == 4
+    assert drift_json["metrics"][0]["psi"] > 0.10  # Impact Player era scoring shift
+
+
+def test_cricsheet_zip_parser():
+    import io
+    import json
+    import zipfile
+    from scripts.sync_cricsheet import parse_cricsheet_zip
+
+    sample_match = {
+        "info": {
+            "dates": ["2025-04-10"],
+            "season": "2025",
+            "venue": "Wankhede Stadium, Mumbai",
+            "city": "Mumbai",
+            "teams": ["Mumbai Indians", "Chennai Super Kings"],
+            "toss": {"winner": "Mumbai Indians", "decision": "field"},
+            "outcome": {"winner": "Mumbai Indians"},
+        },
+        "innings": [
+            {
+                "team": "Chennai Super Kings",
+                "overs": [
+                    {
+                        "over": 0,
+                        "deliveries": [
+                            {
+                                "batter": "R Gaikwad",
+                                "bowler": "J Bumrah",
+                                "non_striker": "D Conway",
+                                "runs": {"batter": 4, "extras": 0, "total": 4},
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("999999.json", json.dumps(sample_match))
+
+    m_df, d_df = parse_cricsheet_zip(buf.getvalue())
+    assert len(m_df) == 1
+    assert m_df.iloc[0]["venue"] == "Wankhede Stadium"
+    assert len(d_df) == 1
+    assert d_df.iloc[0]["valid_ball"] == 1
