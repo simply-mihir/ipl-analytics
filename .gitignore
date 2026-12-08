@@ -10,7 +10,7 @@ data/raw/*.zip
 # We INTENTIONALLY commit the small artifacts below so the Streamlit
 # Cloud deployment and the README figures work out of the box.
 # Tracked: data/processed/*.parquet   (~1.6 MB)
-# Tracked: models/*.joblib            (~32 KB)
+# Tracked: models/*.joblib            (~0.6 MB total; keep it small, or move to Releases/LFS)
 # Tracked: reports/figures/*.png      (used in README)
 # Tracked: reports/tables/*.csv       (small summaries)
 # --------------------------------------------------------------------

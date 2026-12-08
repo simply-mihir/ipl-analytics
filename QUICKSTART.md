@@ -2,7 +2,7 @@
 
 ## 1. Install
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev]"   # or: make install
 ```
 
 ## 2. Run the Dashboard or REST API Immediately
@@ -35,16 +35,14 @@ Drop either `IPL.csv` (combined) or `matches.csv` + `deliveries.csv` (legacy spl
 python -c "from src.models import build_and_save_all; build_and_save_all(force_rebuild_data=True)"
 ```
 
-Expected temporal walk-forward metrics (2023–2026 holdout):
+Expected temporal walk-forward metrics (2023+ hold-out; see `docs/MODEL_CARD.md`):
 ```text
-LIVE 2nd-innings WIN-PROB (isotonic calibrated):
-  Acc = 0.758 overall (~92.1% final over) | AUC = 0.851 | LogLoss = 0.515 | Brier = 0.163
+LIVE 2nd-innings WIN-PROB (logistic, selected on validation):
+  Acc = 0.799 overall (0.934 final over) | AUC = 0.888 | LogLoss = 0.418 | Brier = 0.136
 LIVE 1st-innings PROJECTED SCORE:
-  R² = 0.451 | RMSE = 25.9 runs | MAE = 19.4 runs
-Pre-match SCORE (detrended_ridge):
-  RMSE = 36.7 runs | MAE = 29.3 runs
-Pre-match WIN-PROB (logistic, zero leakage):
-  Acc = 0.502 (base rate 0.494) | LogLoss = 0.710
+  R² = 0.492 | RMSE = 24.9 runs | MAE = 18.5 runs
+Pre-match SCORE (league_par benchmark shipped): RMSE = 35.7 runs
+Pre-match WIN-PROB (logistic): Acc = 0.502 (base rate 0.494) | LogLoss = 0.710
 ```
 
 ## 5. Docker

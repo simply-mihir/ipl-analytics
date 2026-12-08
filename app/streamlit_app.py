@@ -8,7 +8,7 @@ isotonic calibration, exact grouped Shapley drivers, and WPA attribution:
   2. Match Replay & WPA — Iconic thrillers, annotated win-prob worm, turning points & MVP WPA
   3. Pre-Match Forecast — Detrended 1st-innings par, Elo edge & Tale of the Tape comparison
   4. Historical & H2H   — Team H2H, venue distribution & Batter-vs-Bowler phase matchups
-  5. Model Card & Drift — Stage-by-stage accuracy/AUC, PSI Impact Player drift monitor & API
+  5. Model Card & Drift — Baselines with 95% CIs, reliability curve, PSI drift monitor & API
 
 Run locally:
     streamlit run app/streamlit_app.py
@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.branding import ACTIVE_TEAMS, team_abbr, team_color  # noqa: E402
 from src.data_loader import is_true_wicket, load_processed_or_build  # noqa: E402
 from src.live_features import (  # noqa: E402
     FIRST_INNINGS_LIVE_COLS,
@@ -46,34 +47,8 @@ from src.replay import (  # noqa: E402
 )
 
 # =============================================================================
-# Franchise branding (active IPL franchises prioritized first)
+# Franchise branding (shared with the training pipeline)
 # =============================================================================
-ACTIVE_TEAMS = [
-    "Mumbai Indians",
-    "Chennai Super Kings",
-    "Royal Challengers Bengaluru",
-    "Kolkata Knight Riders",
-    "Sunrisers Hyderabad",
-    "Rajasthan Royals",
-    "Delhi Capitals",
-    "Punjab Kings",
-    "Gujarat Titans",
-    "Lucknow Super Giants",
-]
-
-TEAM_META = {
-    "Mumbai Indians":              {"abbr": "MI",   "color": "#0074D9"},
-    "Chennai Super Kings":         {"abbr": "CSK",  "color": "#F9CD05"},
-    "Royal Challengers Bengaluru": {"abbr": "RCB",  "color": "#EF4444"},
-    "Kolkata Knight Riders":       {"abbr": "KKR",  "color": "#A855F7"},
-    "Sunrisers Hyderabad":         {"abbr": "SRH",  "color": "#F97316"},
-    "Rajasthan Royals":            {"abbr": "RR",   "color": "#EC4899"},
-    "Delhi Capitals":              {"abbr": "DC",   "color": "#3B82F6"},
-    "Punjab Kings":                {"abbr": "PBKS", "color": "#DC2626"},
-    "Gujarat Titans":              {"abbr": "GT",   "color": "#38BDF8"},
-    "Lucknow Super Giants":        {"abbr": "LSG",  "color": "#06B6D4"},
-}
-
 ACTIVE_VENUES_PRIORITY = [
     "Wankhede Stadium",
     "M Chinnaswamy Stadium",
@@ -86,21 +61,8 @@ ACTIVE_VENUES_PRIORITY = [
     "Bharat Ratna Shri Atal Bihari Vajpayee Ekana Cricket Stadium",
 ]
 
-ICONIC_THRILLERS = [
-    {"label": "RR 224 Chase vs KKR (2024)", "match_id": 1426269},
-    {"label": "PBKS vs DC 80pp Swing (2023)", "match_id": 1359533},
-    {"label": "MI 215 Chase vs PBKS (2023)", "match_id": 1359520},
-]
-
-
-def _team_color(name: str, fallback: str = "#F9CD05") -> str:
-    return TEAM_META.get(name, {}).get("color", fallback)
-
-
-def _team_abbr(name: str) -> str:
-    if name in TEAM_META:
-        return TEAM_META[name]["abbr"]
-    return "".join(w[0] for w in name.split()[:3]).upper()
+_team_color = team_color
+_team_abbr = team_abbr
 
 
 # =============================================================================
@@ -108,7 +70,7 @@ def _team_abbr(name: str) -> str:
 # =============================================================================
 st.set_page_config(
     page_title="IPL Match Intelligence",
-    page_icon=None,
+    page_icon="🏏",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -425,6 +387,39 @@ html, body, [data-testid="stAppViewContainer"] {
     padding-top: 1.2rem;
     border-top: 1px solid var(--border);
 }
+
+/* Compact hero overrides, status chips, captions, responsive grids */
+.hero-title { font-size: 1.7rem !important; margin: 0 !important; }
+.hero-sub { font-size: 0.82rem !important; }
+.hero-wrap { padding-bottom: 0.7rem !important; margin-bottom: 0.7rem !important; }
+.chip-row { display:flex; flex-wrap:wrap; gap:8px; margin: 0 0 0.9rem 0; }
+.chip {
+    font-size: 0.72rem; color: var(--text-2);
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 999px; padding: 4px 11px; white-space: nowrap;
+}
+.chip b { color: var(--text-1); font-weight: 600; }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+.dot.ok { background: var(--emerald); } .dot.warn { background: #F59E0B; } .dot.bad { background: var(--crimson); }
+.howto {
+    font-size: 0.8rem; color: var(--text-3); margin: 0 0 0.9rem 0;
+    border-left: 2px solid var(--border-hi); padding-left: 10px;
+}
+.tbl { width:100%; border-collapse: collapse; font-size: 0.8rem; margin-bottom: 14px; }
+.tbl th { text-align:left; color: var(--text-3); font-weight:600; font-size:0.68rem;
+          text-transform:uppercase; letter-spacing:0.08em; padding:6px 8px; border-bottom:1px solid var(--border); }
+.tbl td { padding:7px 8px; border-bottom:1px solid var(--border); color: var(--text-2);
+          font-variant-numeric: tabular-nums; }
+.tbl tr.hi td { color: var(--text-1); font-weight:600; background: rgba(249,205,5,0.07); }
+.ci { color: var(--text-3); font-size: 0.72rem; }
+@media (max-width: 900px) {
+    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hero-title { font-size: 1.35rem !important; }
+    .sb-score { font-size: 1.4rem; }
+    [data-baseweb="tab"] { padding: 7px 10px !important; font-size: 0.7rem !important; }
+}
 </style>
 """
 st.markdown(BROADCAST_CSS, unsafe_allow_html=True)
@@ -463,7 +458,31 @@ except FileNotFoundError as e:
     )
     st.stop()
 
-LIVE_CTX = build_live_context_lookup(innings)
+
+@st.cache_data(show_spinner=False)
+def _context(_innings, n_rows: int):
+    return build_live_context_lookup(_innings)
+
+
+@st.cache_data(show_spinner=False)
+def _drift(_innings, _deliveries, _matches, n_rows: int):
+    return compute_era_drift_report(_innings, _deliveries, _matches, split_season=2023)
+
+
+@st.cache_data(show_spinner=False)
+def _replay(match_id: int, _matches, _deliveries, _ctx, n_rows: int):
+    summary, df = replay_match(match_id, _matches, _deliveries, live_model, _ctx)
+    return summary, df, top_turning_points(df, n=5), *player_wpa_summary(df)
+
+
+@st.cache_data(show_spinner=False)
+def _top_players(_deliveries, n_rows: int):
+    bats = _deliveries.groupby("batsman")["batsman_runs"].sum().nlargest(120).index.tolist()
+    bowls = _deliveries.groupby("bowler")["total_runs"].count().nlargest(120).index.tolist()
+    return bats, bowls
+
+
+LIVE_CTX = _context(innings, len(innings))
 VENUE_AVG = LIVE_CTX["venue_avg"]
 CHASE_STR = LIVE_CTX["chasing_strength"]
 BOWL_STR = LIVE_CTX["bowling_strength"]
@@ -496,56 +515,58 @@ def _dark_fig(fig: go.Figure, height: int = 330, title: str = "") -> go.Figure:
         plot_bgcolor="rgba(15,23,42,0.45)",
         font=dict(color="#CBD5E1", family="Inter", size=11.5),
         height=height,
-        margin=dict(l=18, r=18, t=40 if title else 16, b=34),
+        margin=dict(l=18, r=18, t=64 if title else 16, b=34),
         xaxis=dict(gridcolor="rgba(148,163,184,0.10)", zerolinecolor="rgba(148,163,184,0.2)"),
         yaxis=dict(gridcolor="rgba(148,163,184,0.10)", zerolinecolor="rgba(148,163,184,0.2)"),
     )
     return fig
 
 
+def _howto(text: str) -> None:
+    st.markdown(f'<div class="howto">{text}</div>', unsafe_allow_html=True)
+
+
+def _ci_txt(ci, scale: float = 100.0, fmt: str = "{:.1f}", suffix: str = "%") -> str:
+    if not ci or any(v != v for v in ci):
+        return ""
+    return f'<span class="ci">[{fmt.format(ci[0] * scale)}–{fmt.format(ci[1] * scale)}{suffix}]</span>'
+
+
+def _drift_dot(status: str) -> str:
+    cls = {"SIGNIFICANT_DRIFT": "bad", "MODERATE_DRIFT": "warn"}.get(status, "ok")
+    return f'<span class="dot {cls}"></span>'
+
+
 # =============================================================================
-# Hero & Executive KPI Strip
+# Hero & provenance chips (kept compact so the live answer stays above the fold)
 # =============================================================================
 lm = metrics["live_winprob_model"]
-final_acc = lm["accuracy_by_stage"].get("19-20", {}).get("accuracy", 0.921)
-drift_summary = compute_era_drift_report(innings, deliveries, matches, split_season=2023)
+meta = metrics.get("meta", {})
+final_stage = lm["accuracy_by_stage"].get("19-20", {})
+final_acc = final_stage.get("accuracy", float("nan"))
+drift_summary = _drift(innings, deliveries, matches, len(innings))
 inn1_psi = drift_summary["metrics"][0]["psi"]
-
-st.markdown(
-    """
-    <div class="hero-wrap">
-      <div>
-        <div class="hero-title">IPL Match Intelligence</div>
-        <p class="hero-sub">Production sports analytics engine · Zero-leakage point-in-time ML, isotonic calibration, exact Shapley drivers, WPA match replay & Impact Player drift monitoring.</p>
-      </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
+inn1_shift = drift_summary["metrics"][0]["shift"]
+worst_status = (
+    "SIGNIFICANT_DRIFT" if any(m["status"] == "SIGNIFICANT_DRIFT" for m in drift_summary["metrics"])
+    else "MODERATE_DRIFT" if any(m["status"] == "MODERATE_DRIFT" for m in drift_summary["metrics"])
+    else "STABLE"
 )
 
 st.markdown(
     f"""
-    <div class="kpi-strip">
-      <div class="kpi-pill">
-        <div class="k-lbl">Dataset Scale</div>
-        <div class="k-val">{len(matches):,} Matches</div>
-        <div class="k-sub">{len(deliveries):,} ball-by-ball events (2008–2026)</div>
+    <div class="hero-wrap">
+      <div>
+        <div class="hero-title">IPL Match Intelligence</div>
+        <p class="hero-sub">Calibrated live win probability, ball-by-ball WPA replay and Impact Player drift monitoring &mdash; evaluated on a strictly chronological hold-out.</p>
       </div>
-      <div class="kpi-pill">
-        <div class="k-lbl">Live Final-Over Accuracy</div>
-        <div class="k-val">{final_acc:.1%}</div>
-        <div class="k-sub">ROC-AUC {lm['roc_auc']:.3f} · 2023–2026 holdout</div>
-      </div>
-      <div class="kpi-pill">
-        <div class="k-lbl">Isotonic Calibration</div>
-        <div class="k-val">{lm['log_loss']:.3f} Log-Loss</div>
-        <div class="k-sub">↓38% from 0.830 raw · Brier {lm['brier_score']:.3f}</div>
-      </div>
-      <div class="kpi-pill">
-        <div class="k-lbl">Concept Drift Detected</div>
-        <div class="k-val">PSI {inn1_psi:.2f}</div>
-        <div class="k-sub">+24.3 run Impact Player shift (2023+)</div>
-      </div>
+    </div>
+    <div class="chip-row">
+      <span class="chip"><b>{len(matches):,}</b> matches · <b>{len(deliveries):,}</b> deliveries</span>
+      <span class="chip">Data through <b>{meta.get('data_through', 'n/a')}</b></span>
+      <span class="chip">Live model <b>{str(lm.get('model', 'n/a')).replace('_', ' ')}</b> · hold-out 2023+</span>
+      <span class="chip">Final-over acc <b>{final_acc:.1%}</b> · Log-loss <b>{lm['log_loss']:.3f}</b></span>
+      <span class="chip">{_drift_dot(worst_status)}Drift <b>{worst_status.replace('_', ' ').title()}</b> (PSI {inn1_psi:.2f})</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -554,11 +575,11 @@ st.markdown(
 # =============================================================================
 # Tabs
 # =============================================================================
-tab_live, tab_replay, tab_pre, tab_hist, tab_card = st.tabs([
+tab_live, tab_replay, tab_hist, tab_pre, tab_card = st.tabs([
     "Live In-Match",
     "Match Replay & WPA",
-    "Pre-Match Forecast",
     "Historical & Matchups",
+    "Pre-Match Forecast",
     "Model Card & Drift",
 ])
 
@@ -571,6 +592,11 @@ with tab_live:
         ["2nd Innings — Chase Win Probability", "1st Innings — Live Projected Score"],
         horizontal=True,
         label_visibility="collapsed",
+    )
+    _howto(
+        "Set the match situation (or tap a demo scenario) and the model returns the chasing side's win probability, "
+        "with the five factors that push it above or below a par chase (<b>exact Shapley values</b>) and a "
+        "what-if panel for the next ball and next over."
     )
 
     if innings_mode.startswith("2nd"):
@@ -769,6 +795,38 @@ with tab_live:
                     )
                     st.plotly_chart(fig_drv, width="stretch")
 
+                # What-if: how much would the next ball / next over move the win probability?
+                def _p_after(add_runs: int, add_wkts: int, add_balls: int) -> float:
+                    f = compute_live_state_features(
+                        target=target_runs,
+                        current_score=current_score + add_runs,
+                        wickets_lost=min(wickets_lost + add_wkts, 10),
+                        legal_balls_done=min(legal_balls_done + add_balls, 120),
+                        venue_avg=v_avg,
+                        chasing_team_strength=c_str,
+                        bowling_team_strength=b_str,
+                    )
+                    return float(live_model.predict_proba(pd.DataFrame([f])[LIVE_FEATURE_COLS].values)[0, 1])
+
+                if legal_balls_done < 120 and runs_need > 0 and wkts_left > 0:
+                    scenarios = [
+                        ("Next ball: dot", 0, 0, 1), ("Next ball: single", 1, 0, 1),
+                        ("Next ball: four", 4, 0, 1), ("Next ball: six", 6, 0, 1),
+                        ("Next ball: wicket", 0, 1, 1),
+                        ("Next over: 6 runs", 6, 0, 6), ("Next over: 14 runs", 14, 0, 6),
+                        ("Next over: 4 runs + wicket", 4, 1, 6),
+                    ]
+                    wi = [(lbl, _p_after(r_, w_, b_) - p_chase) for lbl, r_, w_, b_ in scenarios]
+                    fig_wi = go.Figure(go.Bar(
+                        x=[v * 100.0 for _, v in wi], y=[lbl for lbl, _ in wi], orientation="h",
+                        marker_color=["#10B981" if v >= 0 else "#EF4444" for _, v in wi],
+                        text=[f"{v*100:+.1f} pp" for _, v in wi], textposition="outside",
+                    ))
+                    fig_wi.update_yaxes(autorange="reversed")
+                    fig_wi.update_xaxes(title=f"Change in {c_abbr} win probability (pp)")
+                    _dark_fig(fig_wi, height=300, title="What-if: swing in win probability")
+                    st.plotly_chart(fig_wi, width="stretch")
+
     else:
         # 1st Innings Live Projected Score + Trajectory Fan Chart
         c_left, c_right = st.columns([0.92, 1.48], gap="large")
@@ -801,9 +859,9 @@ with tab_live:
                 batting_team_strength=float(CHASE_STR.get(t_bat, GLOBAL_MEAN)),
                 bowling_team_strength=float(BOWL_STR.get(t_bowl, GLOBAL_MEAN)),
             )
+            im = metrics["first_innings_score_model"]
             X1 = pd.DataFrame([feats1])[FIRST_INNINGS_LIVE_COLS].values
             proj = max(float(score_1), float(inn1_model.predict(X1)[0]))
-            im = metrics["first_innings_score_model"]
             bucket = "0-5" if over_1 < 5 else "5-10" if over_1 < 10 else "10-15" if over_1 < 15 else "15-20"
             sigma1 = float(im.get("stage_resid_std", {}).get(bucket, im["resid_std"]))
             lo1 = max(float(score_1), proj - 1.282 * sigma1)
@@ -823,7 +881,7 @@ with tab_live:
                       </div>
                       <div>
                         <div class="sb-eq">Projected Final: {proj:.0f} runs</div>
-                        <div class="sb-sub">80% Prediction Interval: {lo1:.0f} – {hi1:.0f}</div>
+                        <div class="sb-sub">Nominal 80% interval: {lo1:.0f} – {hi1:.0f} (empirical hold-out coverage {im.get("pi80_coverage", float("nan")):.0%})</div>
                       </div>
                     </div>
                     """,
@@ -849,7 +907,7 @@ with tab_live:
                 fig_proj.add_trace(go.Scatter(
                     x=[cur_ov, 20, 20, cur_ov], y=[score_1, hi1, lo1, score_1],
                     fill="toself", fillcolor="rgba(249, 205, 5, 0.14)",
-                    line=dict(color="rgba(0,0,0,0)"), name="80% Confidence Fan",
+                    line=dict(color="rgba(0,0,0,0)"), name="Nominal 80% interval",
                 ))
                 fig_proj.add_trace(go.Scatter(
                     x=[cur_ov, 20], y=[score_1, proj], mode="lines+markers",
@@ -857,7 +915,7 @@ with tab_live:
                 ))
                 fig_proj.update_xaxes(title="Overs", range=[0, 20.5])
                 fig_proj.update_yaxes(title="Runs", range=[0, max(hi1 + 25, v_avg1 + 30)])
-                _dark_fig(fig_proj, height=290, title="Live 1st-Innings Score Trajectory & 80% Uncertainty Band")
+                _dark_fig(fig_proj, height=290, title="Live 1st-Innings Score Trajectory & Uncertainty Band")
                 st.plotly_chart(fig_proj, width="stretch")
 
 
@@ -865,17 +923,28 @@ with tab_live:
 # TAB 2 — MATCH REPLAY & WIN PROBABILITY ADDED (WPA)
 # =============================================================================
 with tab_replay:
+    _howto(
+        "Replays a real chase ball by ball. The line is the model's win probability for the chasing side; "
+        "<b>WPA</b> (win-probability added) is how much each delivery moved it. Drag the slider or press play. "
+        "Demo matches below are <b>held-out</b> (2023+), i.e. never seen in training."
+    )
     valid_matches = matches.dropna(subset=["winner", "season"]).copy()
     valid_matches = valid_matches.sort_values(["season", "date", "id"], ascending=[False, False, False])
+    DRAMATIC = metrics.get("dramatic_matches", [])
 
     if "rep_match_id" not in st.session_state:
-        st.session_state["rep_match_id"] = ICONIC_THRILLERS[0]["match_id"]
+        st.session_state["rep_match_id"] = (
+            DRAMATIC[0]["match_id"] if DRAMATIC else int(valid_matches["id"].iloc[0])
+        )
 
-    st.markdown('<div class="sec-hdr">Iconic High-Drama Thrillers (1-Click Load)</div>', unsafe_allow_html=True)
-    t_cols = st.columns(len(ICONIC_THRILLERS), gap="small")
-    for idx, th in enumerate(ICONIC_THRILLERS):
-        if t_cols[idx].button(th["label"], width="stretch", key=f"th_{idx}"):
-            st.session_state["rep_match_id"] = th["match_id"]
+    if DRAMATIC:
+        st.markdown('<div class="sec-hdr">Most dramatic held-out chases (1-click)</div>', unsafe_allow_html=True)
+        per_row = 3
+        for r0 in range(0, len(DRAMATIC), per_row):
+            row_cols = st.columns(per_row, gap="small")
+            for j, th in enumerate(DRAMATIC[r0:r0 + per_row]):
+                if row_cols[j].button(th["label"], width="stretch", key=f"th_{r0 + j}"):
+                    st.session_state["rep_match_id"] = th["match_id"]
 
     rc1, rc2 = st.columns([0.8, 2.4], gap="medium")
     seasons_avail = sorted(valid_matches["season"].dropna().astype(int).unique().tolist(), reverse=True)
@@ -903,126 +972,190 @@ with tab_replay:
     st.session_state["rep_match_id"] = sel_mid
 
     try:
-        summary, rep_df = replay_match(sel_mid, matches, deliveries, live_model, LIVE_CTX)
-        turns = top_turning_points(rep_df, n=5)
-        bat_wpa, bowl_wpa = player_wpa_summary(rep_df)
+        summary, rep_df, turns, bat_wpa, bowl_wpa = _replay(
+            sel_mid, matches, deliveries, LIVE_CTX, len(deliveries)
+        )
+    except ValueError as exc:
+        st.info(f"Match {sel_mid} cannot be replayed ({exc}); showing a demo match instead.")
+        sel_mid = DRAMATIC[0]["match_id"] if DRAMATIC else sel_mid
+        summary, rep_df, turns, bat_wpa, bowl_wpa = _replay(
+            sel_mid, matches, deliveries, LIVE_CTX, len(deliveries)
+        )
 
-        top_turn = turns.iloc[0]
-        top_bat = bat_wpa.iloc[0]
-        top_bowl = bowl_wpa.iloc[0]
-        chase_col = _team_color(summary["chasing_team"], "#F9CD05")
+    n_balls = len(rep_df)
+    if st.session_state.get("rep_for") != sel_mid:
+        st.session_state.update({"rep_for": sel_mid, "rep_ball": n_balls, "rep_play": False})
+        if st.session_state.get("rep_ball_slider") is not None:
+            st.session_state["rep_ball_slider"] = n_balls
 
-        spot_html = "".join([
-            _card(
-                "Match Outcome & Drama",
-                f"{_team_abbr(summary['winner'])} Won",
-                f"Target {summary['target']} · {summary['max_swing']*100:.0f} pp max swing",
-                "gold",
-            ),
-            _card(
-                "Biggest Turning Point",
-                f"{top_turn['wpa']*100:+.1f} pp",
-                f"Ov {top_turn['over_label']} · {top_turn['event'][:44]}",
-                "good" if top_turn["wpa"] >= 0 else "bad",
-            ),
-            _card(
-                "Clutch MVPs (Total WPA)",
-                f"{top_bat['batsman']} ({top_bat['total_wpa']*100:+.1f}pp)",
-                f"Top Bowler: {top_bowl['bowler']} ({top_bowl['total_wpa']*100:+.1f}pp)",
-                "sky",
-            ),
-        ])
-        st.markdown(f'<div class="grid-3">{spot_html}</div>', unsafe_allow_html=True)
+    top_turn = turns.iloc[0]
+    top_bat = bat_wpa.iloc[0]
+    top_bowl = bowl_wpa.iloc[0]
+    chase_col = _team_color(summary["chasing_team"], "#F9CD05")
+    bowl_col = _team_color(summary["bowling_team"], "#38BDF8")
+    c_ab, b_ab = _team_abbr(summary["chasing_team"]), _team_abbr(summary["bowling_team"])
+    tp_pos = int(rep_df["abs_wpa"].to_numpy().argmax())
 
-        # Annotated Plotly Win-Probability Worm
+    spot_html = "".join([
+        _card(
+            "Match Outcome & Drama",
+            f"{_team_abbr(summary['winner'])} Won",
+            f"Target {summary['target']} · {summary['max_swing']*100:.0f} pp max swing",
+            "gold",
+        ),
+        _card(
+            "Biggest Turning Point",
+            f"{top_turn['wpa']*100:+.1f} pp",
+            f"Ov {top_turn['over_label']} · {top_turn['event'][:44]}",
+            "good" if top_turn["wpa"] >= 0 else "bad",
+        ),
+        _card(
+            "Clutch MVPs (Total WPA)",
+            f"{top_bat['batsman']} ({top_bat['total_wpa']*100:+.1f}pp)",
+            f"Top Bowler: {top_bowl['bowler']} ({top_bowl['total_wpa']*100:+.1f}pp)",
+            "sky",
+        ),
+    ])
+    st.markdown(f'<div class="grid-3">{spot_html}</div>', unsafe_allow_html=True)
+
+    playing = bool(st.session_state.get("rep_play", False))
+
+    def _scrubber():
+        finished_now = False
+        if st.session_state.get("rep_play"):
+            nxt = int(st.session_state.get("rep_ball", 0)) + 3
+            finished = nxt >= n_balls
+            st.session_state["rep_ball_slider"] = min(nxt, n_balls)
+            if finished:
+                st.session_state["rep_play"] = False
+                finished_now = True
+        elif "rep_ball_slider" not in st.session_state:
+            st.session_state["rep_ball_slider"] = n_balls
+
+        ctl1, ctl2 = st.columns([0.22, 0.78], gap="medium")
+        ctl1.toggle("Auto-play", key="rep_play")
+        k = ctl2.slider("Ball of the chase", 0, n_balls, key="rep_ball_slider")
+        st.session_state["rep_ball"] = k
+        if finished_now:
+            st.rerun()
+
+        if k == 0:
+            score, wk, p_now, ev, ovs = 0, 0, float(rep_df["p_before"].iloc[0]), "Chase begins", "0.0"
+            delta = 0.0
+        else:
+            r = rep_df.iloc[k - 1]
+            score, wk, p_now, ev = int(r["cum_runs"]), int(r["cum_wkts"]), float(r["p_chase"]), str(r["event"])
+            ovs = f"{int(r['ball_no']) // 6}.{int(r['ball_no']) % 6}"
+            delta = float(r["wpa"])
+        p_bowl = 1.0 - p_now
+        d_cls = "#10B981" if delta >= 0 else "#EF4444"
+        st.markdown(
+            f"""
+            <div class="scoreboard">
+              <div class="sb-teams">
+                <span class="team-badge" style="background:{chase_col};">{c_ab}</span>
+                <div><span class="sb-score">{score}/{wk}</span>
+                <span class="sb-overs">({ovs} ov · Target {summary['target']})</span></div>
+              </div>
+              <div>
+                <div class="sb-eq">{ev}</div>
+                <div class="sb-sub">vs {summary['bowling_team']} · ΔWP <span style="color:{d_cls}">{delta*100:+.1f} pp</span></div>
+              </div>
+            </div>
+            <div class="prob-wrap">
+              <div class="prob-legend">
+                <span><strong style="color:{chase_col}">{summary['chasing_team']}</strong> &nbsp;{p_now:.1%}</span>
+                <span>{p_bowl:.1%}&nbsp; <strong style="color:{bowl_col}">{summary['bowling_team']}</strong></span>
+              </div>
+              <div class="prob-bar">
+                <div style="width:{p_now*100:.1f}%;background:{chase_col};"></div>
+                <div style="width:{p_bowl*100:.1f}%;background:{bowl_col};"></div>
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        x_all = rep_df["over_decimal"]
+        y_all = rep_df["p_chase"] * 100.0
         fig_worm = go.Figure()
         fig_worm.add_hline(y=50, line_dash="dash", line_color="rgba(148,163,184,0.35)")
-        fig_worm.add_trace(
-            go.Scatter(
-                x=rep_df["over_decimal"],
-                y=rep_df["p_chase"] * 100.0,
-                mode="lines",
+        fig_worm.add_trace(go.Scatter(
+            x=x_all, y=y_all, mode="lines", name="Full chase", hoverinfo="skip",
+            line=dict(color="rgba(148,163,184,0.35)", width=2, dash="dot"),
+        ))
+        played = rep_df.iloc[:k]
+        if k:
+            fig_worm.add_trace(go.Scatter(
+                x=played["over_decimal"], y=played["p_chase"] * 100.0, mode="lines",
                 name=f"P({summary['chasing_team']} wins)",
-                line=dict(color=chase_col, width=3),
-                fill="tozeroy",
-                fillcolor="rgba(249, 205, 5, 0.10)",
+                line=dict(color=chase_col, width=3), fill="tozeroy", fillcolor="rgba(249, 205, 5, 0.10)",
                 customdata=np.stack(
-                    [rep_df["over_label"], rep_df["cum_runs"], rep_df["cum_wkts"], rep_df["event"], rep_df["wpa"] * 100.0],
+                    [played["over_label"], played["cum_runs"], played["cum_wkts"], played["event"], played["wpa"] * 100.0],
                     axis=-1,
                 ),
                 hovertemplate=(
                     "<b>Over %{customdata[0]}</b> · Score %{customdata[1]}/%{customdata[2]}<br>"
-                    "%{customdata[3]}<br>"
-                    "Win Prob: <b>%{y:.1f}%</b> (ΔWP: %{customdata[4]:+.1f} pp)<extra></extra>"
+                    "%{customdata[3]}<br>Win Prob: <b>%{y:.1f}%</b> (ΔWP: %{customdata[4]:+.1f} pp)<extra></extra>"
                 ),
-            )
-        )
-        wkts_df = rep_df[rep_df["is_wicket"] == 1]
-        if len(wkts_df):
-            fig_worm.add_trace(
-                go.Scatter(
-                    x=wkts_df["over_decimal"],
-                    y=wkts_df["p_chase"] * 100.0,
-                    mode="markers",
-                    name="Wicket",
+            ))
+            wk_df = played[played["is_wicket"] == 1]
+            if len(wk_df):
+                fig_worm.add_trace(go.Scatter(
+                    x=wk_df["over_decimal"], y=wk_df["p_chase"] * 100.0, mode="markers", name="Wicket",
                     marker=dict(color="#EF4444", size=8, line=dict(color="#FFFFFF", width=1.2)),
-                    text=wkts_df["event"],
-                    hovertemplate="<b>WICKET</b> · %{text}<br>Win Prob: %{y:.1f}%<extra></extra>",
-                )
-            )
-        # Highlight #1 turning point with gold star
-        tp_row = rep_df.loc[rep_df["abs_wpa"].idxmax()]
-        fig_worm.add_trace(
-            go.Scatter(
-                x=[tp_row["over_decimal"]],
-                y=[tp_row["p_chase"] * 100.0],
-                mode="markers",
-                name="Top Turning Point",
-                marker=dict(color="#F9CD05", size=14, symbol="star", line=dict(color="#060A16", width=1.2)),
-                hovertemplate=f"<b>TOP TURNING POINT (Ov {tp_row['over_label']})</b><br>{tp_row['event']}<br>ΔWP: {tp_row['wpa']*100:+.1f} pp<extra></extra>",
-            )
-        )
+                    text=wk_df["event"], hovertemplate="<b>WICKET</b> · %{text}<br>Win Prob: %{y:.1f}%<extra></extra>",
+                ))
+            if tp_pos < k:
+                tp_row = rep_df.iloc[tp_pos]
+                fig_worm.add_trace(go.Scatter(
+                    x=[tp_row["over_decimal"]], y=[tp_row["p_chase"] * 100.0], mode="markers", name="Top Turning Point",
+                    marker=dict(color="#F9CD05", size=14, symbol="star", line=dict(color="#060A16", width=1.2)),
+                    hovertemplate=f"<b>TOP TURNING POINT (Ov {tp_row['over_label']})</b><br>{tp_row['event']}<br>ΔWP: {tp_row['wpa']*100:+.1f} pp<extra></extra>",
+                ))
+        fig_worm.add_trace(go.Scatter(
+            x=[(k / 6.0) if k else 0.0], y=[p_now * 100.0], mode="markers", name="Now", showlegend=False,
+            marker=dict(color="#F8FAFC", size=11, line=dict(color=chase_col, width=3)), hoverinfo="skip",
+        ))
         fig_worm.update_xaxes(title="Overs Completed", range=[0, 20.2])
         fig_worm.update_yaxes(title=f"{summary['chasing_team']} Win Prob (%)", range=[0, 102])
         _dark_fig(
-            fig_worm,
-            height=360,
-            title=f"Ball-by-Ball Win Probability — {summary['chasing_team']} chasing {summary['target']} vs {summary['bowling_team']} ({summary['venue']})",
+            fig_worm, height=350,
+            title=f"{summary['chasing_team']} chasing {summary['target']} vs {summary['bowling_team']} ({summary['venue']})",
         )
-        st.plotly_chart(fig_worm, width="stretch")
+        st.plotly_chart(fig_worm, width="stretch", key="worm_chart")
 
-        # Turning points & WPA breakdown
-        st.markdown('<div class="sec-hdr">Top 5 Match-Turning Deliveries (by |ΔWP|)</div>', unsafe_allow_html=True)
-        turns_disp = turns.rename(columns={
-            "over_label": "Over", "cum_runs": "Runs", "cum_wkts": "Wkts",
-            "event": "Delivery Event", "p_before": "WP Before", "p_chase": "WP After", "wpa": "ΔWP",
-        })
-        turns_disp["WP Before"] = turns_disp["WP Before"].map(lambda v: f"{v:.1%}")
-        turns_disp["WP After"] = turns_disp["WP After"].map(lambda v: f"{v:.1%}")
-        turns_disp["ΔWP"] = turns_disp["ΔWP"].map(lambda v: f"{v*100:+.1f} pp")
-        st.dataframe(turns_disp, width="stretch", hide_index=True)
+    st.fragment(run_every=0.45 if playing else None)(_scrubber)()
 
-        w1, w2 = st.columns(2, gap="large")
-        with w1:
-            st.markdown('<div class="sec-hdr">Chasing Batters — Win Probability Added</div>', unsafe_allow_html=True)
-            b_show = bat_wpa.head(6).copy()
-            b_show["total_wpa"] = b_show["total_wpa"].map(lambda v: f"{v*100:+.1f} pp")
-            b_show["peak_play"] = b_show["peak_play"].map(lambda v: f"{v*100:+.1f} pp")
-            st.dataframe(
-                b_show.rename(columns={"batsman": "Batter", "balls": "Balls", "runs": "Runs", "total_wpa": "Total WPA", "peak_play": "Peak Ball"}),
-                width="stretch", hide_index=True,
-            )
-        with w2:
-            st.markdown('<div class="sec-hdr">Defending Bowlers — Win Probability Added</div>', unsafe_allow_html=True)
-            bw_show = bowl_wpa.head(6).copy()
-            bw_show["total_wpa"] = bw_show["total_wpa"].map(lambda v: f"{v*100:+.1f} pp")
-            bw_show["peak_play"] = bw_show["peak_play"].map(lambda v: f"{v*100:+.1f} pp")
-            st.dataframe(
-                bw_show.rename(columns={"bowler": "Bowler", "balls": "Balls", "runs_conceded": "Runs", "wickets": "Wkts", "total_wpa": "Total WPA", "peak_play": "Peak Ball"}),
-                width="stretch", hide_index=True,
-            )
-    except ValueError as exc:
-        st.info(f"Match cannot be replayed: {exc}")
+    st.markdown('<div class="sec-hdr">Top 5 Match-Turning Deliveries (by |ΔWP|)</div>', unsafe_allow_html=True)
+    turns_disp = turns.rename(columns={
+        "over_label": "Over", "cum_runs": "Runs", "cum_wkts": "Wkts",
+        "event": "Delivery Event", "p_before": "WP Before", "p_chase": "WP After", "wpa": "ΔWP",
+    })
+    turns_disp["WP Before"] = turns_disp["WP Before"].map(lambda v: f"{v:.1%}")
+    turns_disp["WP After"] = turns_disp["WP After"].map(lambda v: f"{v:.1%}")
+    turns_disp["ΔWP"] = turns_disp["ΔWP"].map(lambda v: f"{v*100:+.1f} pp")
+    st.dataframe(turns_disp, width="stretch", hide_index=True)
+
+    w1, w2 = st.columns(2, gap="large")
+    with w1:
+        st.markdown('<div class="sec-hdr">Chasing Batters — Win Probability Added</div>', unsafe_allow_html=True)
+        b_show = bat_wpa.head(6).copy()
+        b_show["total_wpa"] = b_show["total_wpa"].map(lambda v: f"{v*100:+.1f} pp")
+        b_show["peak_play"] = b_show["peak_play"].map(lambda v: f"{v*100:+.1f} pp")
+        st.dataframe(
+            b_show.rename(columns={"batsman": "Batter", "balls": "Balls", "runs": "Runs", "total_wpa": "Total WPA", "peak_play": "Peak Ball"}),
+            width="stretch", hide_index=True,
+        )
+    with w2:
+        st.markdown('<div class="sec-hdr">Defending Bowlers — Win Probability Added</div>', unsafe_allow_html=True)
+        bw_show = bowl_wpa.head(6).copy()
+        bw_show["total_wpa"] = bw_show["total_wpa"].map(lambda v: f"{v*100:+.1f} pp")
+        bw_show["peak_play"] = bw_show["peak_play"].map(lambda v: f"{v*100:+.1f} pp")
+        st.dataframe(
+            bw_show.rename(columns={"bowler": "Bowler", "balls": "Balls", "runs_conceded": "Runs", "wickets": "Wkts", "total_wpa": "Total WPA", "peak_play": "Peak Ball"}),
+            width="stretch", hide_index=True,
+        )
 
 
 # =============================================================================
@@ -1030,6 +1163,12 @@ with tab_replay:
 # =============================================================================
 with tab_pre:
     sm = metrics["score_model"]
+    wm = metrics["winprob_model"]
+    _howto(
+        "Before the toss, franchise and venue history carry very little signal. This tab is deliberately an "
+        "<b>honest baseline</b>: the score forecast is the best model selected on a validation block "
+        f"(<b>{sm['selected'].replace('_', ' ')}</b>) and the win forecast is shown with its real hold-out accuracy."
+    )
     c1, c2, c3 = st.columns(3, gap="medium")
     team_a = c1.selectbox("Team Batting First", ORDERED_TEAMS, index=0, key="pre_a")
     team_b = c2.selectbox("Team Bowling First", ORDERED_TEAMS, index=1, key="pre_b")
@@ -1056,7 +1195,7 @@ with tab_pre:
             _card(
                 f"Projected 1st-Inn Total ({_team_abbr(team_a)})",
                 f"{pred_inn1:.0f} runs",
-                f"80% PI: {lo1:.0f} – {hi1:.0f} · Detrended Ridge",
+                f"Nominal 80% PI: {lo1:.0f} – {hi1:.0f} (hold-out coverage {sm['pi80_coverage']:.0%}) · {sm['selected'].replace('_', ' ')}",
                 "gold",
             ),
             _card(
@@ -1098,14 +1237,16 @@ with tab_pre:
         fig_tape = go.Figure()
         fig_tape.add_trace(go.Bar(name=_team_abbr(team_a), x=comp_metrics, y=vals_a, marker_color=a_col, text=[f"{v:.1f}" for v in vals_a], textposition="outside"))
         fig_tape.add_trace(go.Bar(name=_team_abbr(team_b), x=comp_metrics, y=vals_b, marker_color=b_col, text=[f"{v:.1f}" for v in vals_b], textposition="outside"))
-        fig_tape.update_layout(barmode="group", legend=dict(orientation="h", y=1.12, x=0))
+        fig_tape.update_layout(barmode="group", legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0))
         _dark_fig(fig_tape, height=300, title="Pre-Match Tale of the Tape (Strictly Point-in-Time Features)")
         st.plotly_chart(fig_tape, width="stretch")
 
+        lo_a, hi_a = wm["accuracy_ci95"]
         st.info(
-            "Honest Evaluation Note: Under strict 2023–2026 walk-forward testing (Impact Player era) with zero future leakage, "
-            "franchise-and-venue-only pre-match win prediction is ~50% because mega-auctions reset rosters and toss/dew/squads "
-            "dominate match variance. Use the Live In-Match tab once a chase begins (92.1% final-over accuracy)."
+            f"Honest evaluation: on the 2023+ hold-out ({wm['n_test']} matches) pre-match win accuracy is "
+            f"{wm['accuracy']:.1%} (95% CI {lo_a:.0%}–{hi_a:.0%}; base rate {wm['base_rate']:.1%}), ROC-AUC {wm['roc_auc']:.2f} "
+            f"and the score forecast RMSE is {sm['rmse']:.1f} runs vs {sm['baseline_rmse']:.1f} for the rolling league par. "
+            "Rosters reset every mega-auction and toss/dew/squad news dominate, so use the Live tab once play begins."
         )
 
 
@@ -1113,6 +1254,7 @@ with tab_pre:
 # TAB 4 — HISTORICAL CONTEXT & BATTER-VS-BOWLER MATCHUPS
 # =============================================================================
 with tab_hist:
+    _howto("Franchise head-to-head, venue scoring profile and a batter-vs-bowler explorer over every IPL delivery.")
     c1, c2, c3 = st.columns(3, gap="medium")
     team_a = c1.selectbox("Franchise A", ORDERED_TEAMS, index=0, key="hist_a")
     team_b = c2.selectbox("Franchise B", ORDERED_TEAMS, index=1, key="hist_b")
@@ -1163,9 +1305,8 @@ with tab_hist:
             st.plotly_chart(fig_v, width="stretch")
 
     # Batter vs. Bowler Explorer with Iconic Rivalry Presets
-    st.markdown('<div class="sec-hdr" style="margin-top:0.8rem;">Batter vs. Bowler Matchup Explorer (283k Deliveries)</div>', unsafe_allow_html=True)
-    top_batters = deliveries.groupby("batsman")["batsman_runs"].sum().nlargest(120).index.tolist()
-    top_bowlers = deliveries.groupby("bowler")["total_runs"].count().nlargest(120).index.tolist()
+    st.markdown(f'<div class="sec-hdr" style="margin-top:0.8rem;">Batter vs. Bowler Matchup Explorer ({len(deliveries):,} deliveries)</div>', unsafe_allow_html=True)
+    top_batters, top_bowlers = _top_players(deliveries, len(deliveries))
 
     if "m_bat" not in st.session_state:
         st.session_state["m_bat"] = "V Kohli" if "V Kohli" in top_batters else top_batters[0]
@@ -1173,11 +1314,11 @@ with tab_hist:
         st.session_state["m_bowl"] = "RA Jadeja" if "RA Jadeja" in top_bowlers else top_bowlers[0]
 
     r1, r2, r3 = st.columns(3, gap="small")
-    if r1.button("V Kohli vs RA Jadeja (163 balls)", width="stretch"):
+    if r1.button("V Kohli vs RA Jadeja", width="stretch"):
         st.session_state["m_bat"], st.session_state["m_bowl"] = "V Kohli", "RA Jadeja"
-    if r2.button("RG Sharma vs SP Narine (139 balls)", width="stretch"):
+    if r2.button("RG Sharma vs SP Narine", width="stretch"):
         st.session_state["m_bat"], st.session_state["m_bowl"] = "RG Sharma", "SP Narine"
-    if r3.button("KL Rahul vs JJ Bumrah (127 balls)", width="stretch"):
+    if r3.button("KL Rahul vs JJ Bumrah", width="stretch"):
         st.session_state["m_bat"], st.session_state["m_bowl"] = "KL Rahul", "JJ Bumrah"
 
     mc1, mc2 = st.columns(2, gap="medium")
@@ -1233,31 +1374,119 @@ with tab_card:
     sm = metrics["score_model"]
     wm = metrics["winprob_model"]
     im = metrics["first_innings_score_model"]
+    base_lr = next((v for k, v in lm.get("baselines", {}).items() if k.startswith("Logistic")), None)
+    base_rate_m = lm.get("baselines", {}).get("Base rate")
 
+    _howto(
+        "Everything below is measured on matches the model never saw (chronological 2023+ hold-out). "
+        "Model choice was made on an earlier validation block, and every headline number carries a "
+        "match-clustered bootstrap 95% interval. A model only counts if it beats the simple baselines."
+    )
+
+    lift_ll = (base_lr["log_loss"] - lm["log_loss"]) if base_lr else float("nan")
     mc_cards = "".join([
-        _card("Live Final-Over Acc", f"{final_acc:.1%}", f"Overall {lm['accuracy']:.1%} · AUC {lm['roc_auc']:.3f}", "gold"),
-        _card("Calibrated Log-Loss", f"{lm['log_loss']:.3f}", f"Brier {lm['brier_score']:.3f} · ECE {lm['ece']:.3f}", "good"),
-        _card("1st-Inn Live RMSE", f"{im['rmse']:.1f} runs", f"R² {im['r2']:.3f} · MAE {im['mae']:.1f}", "sky"),
-        _card("Impact Player Drift", f"PSI {inn1_psi:.3f}", "+24.3 run shift (2023–2026)", "bad"),
+        _card("Live Final-Over Acc", f"{final_acc:.1%}",
+              f"95% CI {final_stage.get('accuracy_ci95', [float('nan')] * 2)[0]:.0%}–{final_stage.get('accuracy_ci95', [float('nan')] * 2)[1]:.0%} · AUC {final_stage.get('roc_auc', float('nan')):.3f}", "gold"),
+        _card("Live Log-Loss", f"{lm['log_loss']:.3f}",
+              f"Brier {lm['brier_score']:.3f} · ECE {lm['ece']:.3f}", "good"),
+        _card("Lift vs 4-var Baseline", f"{lift_ll:+.3f} LL",
+              f"baseline {base_lr['log_loss']:.3f} · acc {base_lr['accuracy']:.1%}" if base_lr else "", "sky"),
+        _card("Impact Player Drift", f"PSI {inn1_psi:.2f}", f"{inn1_shift:+.1f} run shift (2023+)",
+              "bad" if worst_status == "SIGNIFICANT_DRIFT" else "gold"),
     ])
     st.markdown(f'<div class="grid-4">{mc_cards}</div>', unsafe_allow_html=True)
 
-    # Side-by-side Stage Accuracy/AUC + Drift Trend
+    # ---- Model vs baselines table -------------------------------------------------------
+    st.markdown('<div class="sec-hdr">Live chase model vs. baselines (2023+ hold-out, 95% match-clustered CI)</div>', unsafe_allow_html=True)
+
+    def _row(name: str, m: dict, hi: bool = False) -> str:
+        ci = m.get("ci95", {})
+        return (
+            f'<tr class="{"hi" if hi else ""}"><td>{name}</td>'
+            f'<td>{m["accuracy"]:.1%} {_ci_txt(ci.get("accuracy"))}</td>'
+            f'<td>{m["log_loss"]:.3f} {_ci_txt(ci.get("log_loss"), 1.0, "{:.3f}", "")}</td>'
+            f'<td>{m["brier_score"]:.3f}</td><td>{m["roc_auc"]:.3f}</td></tr>'
+        )
+
+    rows_html = _row(f"Selected: {str(lm.get('model', 'model')).replace('_', ' ')}", lm, hi=True)
+    for bname, bm in lm.get("baselines", {}).items():
+        rows_html += _row(bname, bm)
+    st.markdown(
+        '<table class="tbl"><tr><th>Model</th><th>Accuracy</th><th>Log-loss</th><th>Brier</th><th>ROC-AUC</th></tr>'
+        + rows_html + "</table>",
+        unsafe_allow_html=True,
+    )
+
+    cand = lm.get("candidates", {})
+    if cand:
+        with st.expander("All candidates considered (selected on validation log-loss, not on the test set)"):
+            cdf = pd.DataFrame(cand).T.reset_index().rename(columns={
+                "index": "Candidate", "val_log_loss": "Validation LL",
+                "test_log_loss": "Hold-out LL", "test_accuracy": "Hold-out Acc",
+            })
+            st.dataframe(cdf, width="stretch", hide_index=True)
+
     m_col1, m_col2 = st.columns(2, gap="large")
     with m_col1:
         stages = list(lm["accuracy_by_stage"].keys())
-        accs = [lm["accuracy_by_stage"][s]["accuracy"] * 100.0 for s in stages]
-        aucs = [lm["accuracy_by_stage"][s]["roc_auc"] * 100.0 for s in stages]
+        accs = [lm["accuracy_by_stage"][st_]["accuracy"] * 100.0 for st_ in stages]
         fig_st = go.Figure()
-        fig_st.add_trace(go.Bar(x=stages, y=accs, name="Accuracy (%)", marker_color="#F9CD05", text=[f"{v:.1f}%" for v in accs], textposition="outside"))
-        fig_st.add_trace(go.Scatter(x=stages, y=aucs, name="ROC-AUC (%)", mode="lines+markers", line=dict(color="#10B981", width=3)))
+        fig_st.add_trace(go.Bar(x=stages, y=accs, name="Selected model", marker_color="#F9CD05",
+                                text=[f"{v:.0f}%" for v in accs], textposition="outside"))
+        if base_lr:
+            b_acc = [base_lr["accuracy_by_stage"].get(st_, {}).get("accuracy", float("nan")) * 100.0 for st_ in stages]
+            fig_st.add_trace(go.Scatter(x=stages, y=b_acc, name="4-var logistic baseline", mode="lines+markers",
+                                        line=dict(color="#38BDF8", width=2.5, dash="dot")))
         fig_st.update_xaxes(title="Chase Stage (Overs Completed)")
-        fig_st.update_yaxes(title="Score (%)", range=[55, 102])
-        fig_st.update_layout(legend=dict(orientation="h", y=1.12, x=0))
-        _dark_fig(fig_st, height=320, title="Held-Out Accuracy & ROC-AUC by Stage of Chase (2023–2026)")
+        fig_st.update_yaxes(title="Accuracy (%)", range=[55, 102])
+        fig_st.update_layout(legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0))
+        _dark_fig(fig_st, height=320, title="Accuracy by stage of chase vs. baseline (hold-out)")
         st.plotly_chart(fig_st, width="stretch")
 
     with m_col2:
+        rel = pd.DataFrame(lm.get("reliability", []))
+        fig_rel = go.Figure()
+        fig_rel.add_trace(go.Scatter(x=[0, 100], y=[0, 100], mode="lines", name="Perfect calibration",
+                                     line=dict(color="rgba(148,163,184,0.6)", dash="dash")))
+        if len(rel):
+            fig_rel.add_trace(go.Scatter(
+                x=rel["mean_pred"] * 100, y=rel["observed"] * 100, mode="lines+markers", name="Model",
+                line=dict(color="#10B981", width=3),
+                marker=dict(size=(6 + 22 * rel["n"] / rel["n"].max()), color="#F9CD05"),
+                customdata=rel["n"], hovertemplate="Predicted %{x:.0f}% → observed %{y:.0f}%<br>n=%{customdata:,} balls<extra></extra>",
+            ))
+        fig_rel.update_xaxes(title="Predicted win probability (%)", range=[0, 100])
+        fig_rel.update_yaxes(title="Observed win frequency (%)", range=[0, 100])
+        fig_rel.update_layout(legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0))
+        _dark_fig(fig_rel, height=320, title=f"Reliability curve (ECE {lm['ece']:.3f}; marker size = sample count)")
+        st.plotly_chart(fig_rel, width="stretch")
+
+    # ---- Regression + pre-match baselines -----------------------------------------------
+    st.markdown('<div class="sec-hdr">Score models and pre-match win model vs. naive baselines</div>', unsafe_allow_html=True)
+    reg_rows = (
+        f'<tr class="hi"><td>Live 1st-innings projection ({im.get("model", "HistGB")})</td>'
+        f'<td>{im["rmse"]:.1f} {_ci_txt(im.get("rmse_ci95"), 1.0, "{:.1f}", "")}</td>'
+        f'<td>{im["baseline_rmse"]:.1f} ({im["baseline_name"]})</td><td>{im["pi80_coverage"]:.0%}</td></tr>'
+        f'<tr><td>Pre-match 1st-innings score ({sm["selected"].replace("_", " ")})</td>'
+        f'<td>{sm["rmse"]:.1f} {_ci_txt(sm.get("rmse_ci95"), 1.0, "{:.1f}", "")}</td>'
+        f'<td>{sm["baseline_rmse"]:.1f} ({sm["baseline_name"]})</td><td>{sm["pi80_coverage"]:.0%}</td></tr>'
+    )
+    st.markdown(
+        '<table class="tbl"><tr><th>Regression task</th><th>RMSE (runs)</th><th>Naive baseline RMSE</th><th>Nominal-80% PI coverage</th></tr>'
+        + reg_rows + "</table>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f'<div class="howto">Pre-match win probability: accuracy <b>{wm["accuracy"]:.1%}</b> {_ci_txt(wm.get("accuracy_ci95"))} '
+        f'vs base rate {wm["base_rate"]:.1%}; ROC-AUC {wm["roc_auc"]:.2f}; log-loss {wm["log_loss"]:.3f} vs {wm["baseline_log_loss"]:.3f} for a constant. '
+        "There is no usable pre-match signal from franchise-and-venue features alone, and the model card says so. "
+        "Prediction intervals under-cover after the 2023 scoring jump, which is exactly what the drift monitor below flags.</div>",
+        unsafe_allow_html=True,
+    )
+
+    # ---- Drift ----------------------------------------------------------------------------
+    d_col1, d_col2 = st.columns([1.1, 1.0], gap="large")
+    with d_col1:
         trend_df = pd.DataFrame(drift_summary["season_trend"])
         fig_drift = go.Figure()
         fig_drift.add_vrect(
@@ -1266,43 +1495,39 @@ with tab_card:
             annotation_text="Impact Player Era (2023+)", annotation_position="top left",
             annotation_font_color="#EF4444",
         )
-        fig_drift.add_trace(
-            go.Scatter(
-                x=trend_df["season"], y=trend_df["mean_inn1"],
-                mode="lines+markers", line=dict(color="#38BDF8", width=3),
-                marker=dict(size=7, color="#F9CD05"), name="Mean 1st-Inn Runs",
-            )
-        )
+        fig_drift.add_trace(go.Scatter(
+            x=trend_df["season"], y=trend_df["mean_inn1"], mode="lines+markers",
+            line=dict(color="#38BDF8", width=3), marker=dict(size=7, color="#F9CD05"), name="Mean 1st-Inn Runs",
+        ))
         fig_drift.update_xaxes(title="IPL Season")
         fig_drift.update_yaxes(title="Avg 1st-Innings Runs")
-        _dark_fig(fig_drift, height=320, title="Concept-Drift Monitor: League Scoring Inflation Across Eras")
+        _dark_fig(fig_drift, height=300, title="Concept-drift monitor: league scoring inflation")
         st.plotly_chart(fig_drift, width="stretch")
+    with d_col2:
+        d_rows = "".join(
+            f'<tr><td>{_drift_dot(m["status"])}{m["metric"]}</td><td>{m["baseline_mean"]:.1f} → {m["current_mean"]:.1f}</td>'
+            f'<td>{m["shift"]:+.1f}</td><td>{m["psi"]:.2f}</td></tr>'
+            for m in drift_summary["metrics"]
+        )
+        st.markdown('<div class="sec-hdr">Drift audit: 2008–2022 vs 2023+</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<table class="tbl"><tr><th>Metric</th><th>Mean</th><th>Shift</th><th>PSI</th></tr>' + d_rows + "</table>"
+            '<div class="ci">PSI &lt; 0.10 stable · 0.10–0.25 moderate · &ge; 0.25 significant</div>',
+            unsafe_allow_html=True,
+        )
 
-    st.markdown('<div class="sec-hdr">Quantitative Drift Audit (2008–2022 vs. 2023–2026 Impact Player Era)</div>', unsafe_allow_html=True)
-    drift_df = pd.DataFrame(drift_summary["metrics"])
-    st.dataframe(
-        drift_df[["metric", "baseline_mean", "current_mean", "shift", "psi", "ks_stat", "status"]].rename(
-            columns={
-                "metric": "Metric", "baseline_mean": "2008–2022 Mean", "current_mean": "2023–2026 Mean",
-                "shift": "Shift", "psi": "PSI", "ks_stat": "KS Stat", "status": "Drift Status",
-            }
-        ),
-        width="stretch",
-        hide_index=True,
-    )
-
-    with st.expander("Production FastAPI Endpoints & Architecture Details"):
+    with st.expander("Provenance, API & architecture"):
         st.markdown(
             f"""
-            - **Zero-Leakage Pipeline:** Chronological walk-forward split (2008–2022 train → 2023–2026 test) with strictly causal point-in-time features verified by automated `pytest` invariance tests.
-            - **FastAPI Inference Service (`uvicorn src.api:app --port 8000`):**
-              - `GET /health` · `POST /v1/predict/live` (34.6 ms p50) · `POST /v1/predict/first-innings` (11.0 ms p50) · `POST /v1/predict/prematch` (8.6 ms p50) · `GET /v1/matches/{{id}}/replay` · `GET /v1/monitoring/drift`
-            - **Pre-Match Baselines:** Detrended Ridge score RMSE **{sm['rmse']:.1f} runs** · Honest franchise-only pre-match win accuracy **{wm['accuracy']:.1%}** (base rate {wm['base_rate']:.1%}).
+            - **Data:** {meta.get('n_matches', len(matches)):,} matches / {meta.get('n_deliveries', len(deliveries)):,} deliveries, through {meta.get('data_through', 'n/a')} (seasons {meta.get('first_season', '?')}-{meta.get('last_season', '?')}).
+            - **Trained:** {meta.get('trained_at', 'n/a')} with scikit-learn {meta.get('sklearn_version', '?')}.
+            - **Protocol:** chronological fit / validation / test; point-in-time features (enforced by invariance tests); boosting iterations and model family chosen on validation only.
+            - **FastAPI** (`uvicorn src.api:app`): `GET /health`, `GET /v1/metadata`, `POST /v1/predict/live`, `POST /v1/predict/first-innings`, `POST /v1/predict/prematch`, `GET /v1/matches/{{id}}/replay`, `GET /v1/monitoring/drift`. Unknown teams or venues return HTTP 422 with the valid names.
             """
         )
 
 st.markdown(
-    '<div class="app-footer">IPL Match Intelligence · Point-in-time ML, Isotonic Calibration, Shapley Explainability, WPA Replay & FastAPI · '
+    f'<div class="app-footer">IPL Match Intelligence · data through {meta.get("data_through", "n/a")} · model trained {meta.get("trained_at", "n/a")} · '
     '<a href="https://github.com/simply-mihir/ipl-analytics" style="color:#F9CD05;text-decoration:none;">GitHub Repository</a></div>',
     unsafe_allow_html=True,
 )

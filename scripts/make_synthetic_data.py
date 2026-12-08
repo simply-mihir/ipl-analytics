@@ -1,6 +1,8 @@
 """
 Generate synthetic IPL-shaped data for offline testing.
 
+Run from the repo root: python scripts/make_synthetic_data.py
+
 Drops matches.csv and deliveries.csv into data/raw/ — same format as Kaggle.
 Delete those files (or just don't run this script) when you have the real data.
 """
@@ -44,8 +46,7 @@ for mid in range(1, N_MATCH + 1):
     toss_d  = str(rng.choice(["bat", "field"], p=[0.32, 0.68]))
 
     # batting first team
-    if toss_d == "bat": bat_first = toss_w
-    else:               bat_first = t1 if toss_w == t2 else t2
+    bat_first = toss_w if toss_d == "bat" else (t1 if toss_w == t2 else t2)
 
     bowl_first = t1 if bat_first == t2 else t2
 
@@ -58,8 +59,7 @@ for mid in range(1, N_MATCH + 1):
     mu2 = base * TEAM_BAT_STRENGTH[bowl_first] / TEAM_BOWL_STRENGTH[bat_first] * VENUE_FACTOR[venue]
     score2 = max(60, int(rng.normal(mu2, 22)))
     # cap chase at score1+1 if win, else lower
-    if score2 >= score1: score2 = score1 + rng.integers(1, 6)
-    else:               score2 = min(score2, score1 - 1)
+    score2 = score1 + rng.integers(1, 6) if score2 >= score1 else min(score2, score1 - 1)
 
     winner = bat_first if score1 > score2 else bowl_first
 
@@ -92,7 +92,8 @@ for _, m in matches.iterrows():
             ball = ((ball_no - 1) % 6) + 1
             r = rng.choice([0, 1, 2, 3, 4, 6], p=[0.42, 0.30, 0.08, 0.01, 0.13, 0.06])
             dismissed = "BatsmanX" if rng.random() < (0.04 + 0.0006 * over) else None
-            if dismissed: wkts += 1
+            if dismissed:
+                wkts += 1
             runs_so_far += r
             del_rows.append({
                 "match_id": m["id"], "inning": inning,
