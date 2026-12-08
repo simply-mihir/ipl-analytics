@@ -515,7 +515,7 @@ def _dark_fig(fig: go.Figure, height: int = 330, title: str = "") -> go.Figure:
         plot_bgcolor="rgba(15,23,42,0.45)",
         font=dict(color="#CBD5E1", family="Inter", size=11.5),
         height=height,
-        margin=dict(l=18, r=18, t=64 if title else 16, b=34),
+        margin=dict(l=18, r=18, t=64 if title else 16, b=56),
         xaxis=dict(gridcolor="rgba(148,163,184,0.10)", zerolinecolor="rgba(148,163,184,0.2)"),
         yaxis=dict(gridcolor="rgba(148,163,184,0.10)", zerolinecolor="rgba(148,163,184,0.2)"),
     )
@@ -1237,7 +1237,7 @@ with tab_pre:
         fig_tape = go.Figure()
         fig_tape.add_trace(go.Bar(name=_team_abbr(team_a), x=comp_metrics, y=vals_a, marker_color=a_col, text=[f"{v:.1f}" for v in vals_a], textposition="outside"))
         fig_tape.add_trace(go.Bar(name=_team_abbr(team_b), x=comp_metrics, y=vals_b, marker_color=b_col, text=[f"{v:.1f}" for v in vals_b], textposition="outside"))
-        fig_tape.update_layout(barmode="group", legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0))
+        fig_tape.update_layout(barmode="group", legend=dict(orientation="h", y=-0.28, yanchor="top", x=0))
         _dark_fig(fig_tape, height=300, title="Pre-Match Tale of the Tape (Strictly Point-in-Time Features)")
         st.plotly_chart(fig_tape, width="stretch")
 
@@ -1439,7 +1439,7 @@ with tab_card:
                                         line=dict(color="#38BDF8", width=2.5, dash="dot")))
         fig_st.update_xaxes(title="Chase Stage (Overs Completed)")
         fig_st.update_yaxes(title="Accuracy (%)", range=[55, 102])
-        fig_st.update_layout(legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0))
+        fig_st.update_layout(legend=dict(orientation="h", y=-0.28, yanchor="top", x=0))
         _dark_fig(fig_st, height=320, title="Accuracy by stage of chase vs. baseline (hold-out)")
         st.plotly_chart(fig_st, width="stretch")
 
@@ -1457,7 +1457,7 @@ with tab_card:
             ))
         fig_rel.update_xaxes(title="Predicted win probability (%)", range=[0, 100])
         fig_rel.update_yaxes(title="Observed win frequency (%)", range=[0, 100])
-        fig_rel.update_layout(legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0))
+        fig_rel.update_layout(legend=dict(orientation="h", y=-0.28, yanchor="top", x=0))
         _dark_fig(fig_rel, height=320, title=f"Reliability curve (ECE {lm['ece']:.3f}; marker size = sample count)")
         st.plotly_chart(fig_rel, width="stretch")
 
@@ -1499,7 +1499,7 @@ with tab_card:
             x=trend_df["season"], y=trend_df["mean_inn1"], mode="lines+markers",
             line=dict(color="#38BDF8", width=3), marker=dict(size=7, color="#F9CD05"), name="Mean 1st-Inn Runs",
         ))
-        fig_drift.update_xaxes(title="IPL Season")
+        fig_drift.update_xaxes(title="IPL Season", range=[float(trend_df["season"].min()) - 0.5, float(trend_df["season"].max()) + 0.5], dtick=2)
         fig_drift.update_yaxes(title="Avg 1st-Innings Runs")
         _dark_fig(fig_drift, height=300, title="Concept-drift monitor: league scoring inflation")
         st.plotly_chart(fig_drift, width="stretch")
