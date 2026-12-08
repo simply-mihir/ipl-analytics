@@ -191,6 +191,9 @@ def test_live_projection_endpoint_and_causal_replay_context(data):
     # scoring at the required rate wins the chase; losing wickets can only lower the current-rate path
     assert sc[0]["points"][-1]["p_chasing_win"] == 1.0
     assert sc[2]["points"][-1]["p_chasing_win"] <= sc[1]["points"][-1]["p_chasing_win"]
+    # impossible chase (52 needed off 1 ball -> req_rate = 312/over): capped at 36/over so it cannot end at 100%
+    imp = client.post("/v1/predict/live/projection", json={**body, "legal_balls_done": 119}).json()["scenarios"]
+    assert "36/over" in imp[0]["name"] and imp[0]["points"][-1]["p_chasing_win"] == 0.0
     assert client.post("/v1/predict/live/projection", json={**body, "bowling_team": "Mumbai Indians"}).status_code == 422
 
     matches, deliveries, innings = data

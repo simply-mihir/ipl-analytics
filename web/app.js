@@ -207,9 +207,14 @@
   const nf = (n) => Number(n).toLocaleString("en-US");
   function fillMeta(m) {
     const mt = m.meta || {};
-    if (mt.n_matches) $("meta-pill").textContent = `${nf(mt.n_matches)} matches · ${Math.max(2008, mt.first_season || 2008)}–${mt.last_season}`;
+    const span = `${Math.max(2008, mt.first_season || 2008)}–${mt.last_season || 2026}`;
+    if (mt.n_matches) $("meta-pill").textContent = `${nf(mt.n_matches)} matches · ${span}`;
+    if (mt.last_season && $("ft-seasons")) $("ft-seasons").textContent = span;
     if (mt.n_deliveries) $("meta-deliv").textContent = nf(mt.n_deliveries);
     if (m.live && m.live.n_test_balls) $("hold-n").textContent = nf(m.live.n_test_balls);
+    if (m.live && m.live.n_test_matches && $("ft-hold")) $("ft-hold").textContent = nf(m.live.n_test_matches);
+    const pg = ((m.nextball || {}).paired_vs_phase || {}).mean_log_loss_diff;
+    if (typeof pg === "number" && $("nb-gain")) $("nb-gain").textContent = Math.abs(pg).toFixed(3);
   }
 
   /* ---- model-backed extras on the Live and Next Ball tabs ---- */
@@ -238,23 +243,24 @@
   /* Win probability over the remaining overs under three illustrative scoring paths, from the user's own state. */
   const PROJ_STYLE = [["var(--l2)", "", 3], ["#fff", "", 3], ["#ef4444", "6 5", 2.5]];
   function drawProjection(d, s) {
-    const svg = $("live-chart"), W = 640, H = 250, px = 42, x0 = s.balls / 6, X = (o) => px + ((o - x0) / Math.max(0.5, 20 - x0)) * (W - px - 8), Y = (p) => 30 + (1 - p) * 160;
-    const sc = d.scenarios;
-    $("chase-range").textContent = `Overs ${x0 % 1 ? x0.toFixed(1) : x0}–20`;
+    const svg = $("live-chart"), W = 640, H = 250, px = 42, x0 = s.balls / 6, span = Math.max(1 / 6, 20 - x0), X = (o) => px + ((o - x0) / span) * (W - px - 8), Y = (p) => 30 + (1 - p) * 160;
+    const sc = d.scenarios, ovStart = s.ball ? `${s.over}.${s.ball}` : `${s.over}`;
+    $("chase-range").textContent = `Overs ${ovStart}–20`;
     $("chase-sub").textContent = `${abbr(s.chase)} from ${s.score}/${s.wkts} after ${s.over}.${s.ball} overs · three what-if scoring paths`;
     const path = (pts) => pts.map((p) => `${X(p.over).toFixed(1)},${Y(p.p_chasing_win).toFixed(1)}`).join(" L");
     const mid = sc[1].points;
     svg.innerHTML = `<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--l)" stop-opacity=".45"/><stop offset="1" stop-color="var(--l)" stop-opacity="0"/></linearGradient></defs>` +
       `<g stroke="rgba(255,255,255,.1)"><line x1="${px}" y1="30" x2="${W}" y2="30"/><line x1="${px}" y1="110" x2="${W}" y2="110" stroke-dasharray="4 5"/><line x1="${px}" y1="190" x2="${W}" y2="190"/></g>` +
-      `<g fill="#9ea4b8" font-size="12"><text x="0" y="34">100%</text><text x="8" y="114">50%</text><text x="14" y="194">0%</text><text x="${px}" y="212">over ${x0 % 1 ? x0.toFixed(1) : x0}</text><text x="${W - 40}" y="212">over 20</text></g>` +
+      `<g fill="#9ea4b8" font-size="12"><text x="0" y="34">100%</text><text x="8" y="114">50%</text><text x="14" y="194">0%</text><text x="${px}" y="212">over ${ovStart}</text><text x="${W - 40}" y="212">over 20</text></g>` +
       `<path d="M${X(mid[0].over)},190 L${path(mid)} L${X(mid[mid.length - 1].over)},190Z" fill="url(#ar)"/>` +
       sc.map((x, i) => `<path d="M${path(x.points)}" fill="none" stroke="${PROJ_STYLE[i][0]}" stroke-width="${PROJ_STYLE[i][2]}" ${PROJ_STYLE[i][1] ? `stroke-dasharray="${PROJ_STYLE[i][1]}"` : ""} stroke-linejoin="round" stroke-linecap="round"/>`).join("") +
       `<line id="lc-v" x1="0" y1="30" x2="0" y2="190" stroke="#fff" stroke-opacity=".35" stroke-dasharray="3 4" visibility="hidden"/>`;
     $("live-legend").innerHTML = sc.map((x, i) => `<span><i style="background:${PROJ_STYLE[i][0]}"></i>${esc(x.name)}</span>`).join("");
     const tip = $("live-tip"), wrap = svg.parentElement, n = mid.length;
-    const show = (i) => { const o = mid[i].over, x = X(o), k = wrap.clientWidth / W, ov = Math.floor(o) + (o % 1 ? Math.round((o % 1) * 6) / 10 : 0);
+    const fmtOv = (balls) => (balls % 6 ? `${Math.floor(balls / 6)}.${balls % 6}` : `${Math.floor(balls / 6)}`);
+    const show = (i) => { const pt = mid[i], x = X(pt.over), k = wrap.clientWidth / W, ov = fmtOv(pt.balls ?? Math.round(pt.over * 6));
       $("lc-v").setAttribute("x1", x); $("lc-v").setAttribute("x2", x); $("lc-v").setAttribute("visibility", "visible");
-      tip.hidden = false; tip.style.left = `${x * k}px`; tip.style.top = `${Y(mid[i].p_chasing_win) * k * (svg.clientHeight / (H * k))}px`;
+      tip.hidden = false; tip.style.left = `${x * k}px`; tip.style.top = `${Y(pt.p_chasing_win) * k * (svg.clientHeight / (H * k))}px`;
       tip.textContent = `Over ${ov}: ` + sc.map((z) => pct(z.points[i].p_chasing_win, 0)).join(" · "); };
     show(Math.min(n - 1, Math.max(1, Math.round(n / 2))));
     svg.onmousemove = (e) => { const b = svg.getBoundingClientRect(), xx = ((e.clientX - b.left) / b.width) * W; show(Math.max(0, Math.min(n - 1, Math.round(((xx - px) / (W - px - 8)) * (n - 1))))); };
@@ -438,7 +444,7 @@
     if (bt) p.set("bat", bt); if (bw) p.set("bowl", bw);
     const tab = (document.querySelector("#tabs button.on") || {}).dataset, id = tab ? tab.go : "live";
     // each tab adds its own selections, so the link reopens exactly what the sender was looking at
-    if (id === "replay" && $("rp-match").value) { p.set("rs", $("rp-season").value); p.set("rm", $("rp-match").value); }
+    if (id === "replay" && $("rp-match").value) { p.set("rs", $("rp-season").value); p.set("rm", $("rp-match").value); p.set("rb", rp.idx); }
     if (id === "match") { p.set("mb", $("m-bat").value.trim()); p.set("mw", $("m-bowl").value.trim()); p.set("ha", $("h-a").value); p.set("hb", $("h-b").value); p.set("hv", $("h-v").value); }
     if (id === "pre") { p.set("pb", $("p-bat").value); p.set("pw", $("p-bowl").value); p.set("pv", $("p-venue").value); }
     if (id === "players") p.set("ph", (document.querySelector("#pi-controls [data-held].on") || {}).dataset.held);
@@ -499,6 +505,15 @@
           if (el.bowl.value === t) el.bowl.value = el.chase.value;
           el.chase.value = t; document.querySelectorAll("#presets button").forEach((x) => x.classList.remove("on")); schedule();
         }
+        const curTab = (document.querySelector("#tabs button.on") || {}).dataset;
+        if (curTab && curTab.go === "pre" && $("p-bat").options.length) {
+          if ($("p-bowl").value === t) $("p-bowl").value = $("p-bat").value;
+          $("p-bat").value = t; loadPre();
+        }
+        if (curTab && curTab.go === "match" && $("h-a").options.length) {
+          if ($("h-b").value === t) $("h-b").value = $("h-a").value;
+          $("h-a").value = t; loadH2H();
+        }
       });
       pick.appendChild(b);
     });
@@ -547,9 +562,9 @@
       $("rp-match").addEventListener("change", () => loadReplay(+$("rp-match").value));
       $("rp-slider").addEventListener("input", () => { stopPlay(); rp.idx = +$("rp-slider").value; drawReplay(); });
       $("rp-play").addEventListener("click", togglePlay);
-      const first = demo[0], sharedId = +Q.get("rm") || null;
+      const first = demo[0], sharedId = +Q.get("rm") || null, sharedBall = Q.has("rb") ? +Q.get("rb") : null;
       await loadSeason(sharedId ? +Q.get("rs") || 2025 : first ? first.season : 2025, sharedId || (first ? first.match_id : null));
-      if (sharedId || first) loadReplay(sharedId || first.match_id);
+      if (sharedId || first) loadReplay(sharedId || first.match_id, sharedId ? sharedBall : null);
     } catch (e) { $("rp-event").textContent = `Could not load replay data (${e.message}).`; rp.inited = false; }
   }
   async function loadSeason(season, pickId) {
@@ -568,11 +583,12 @@
     $("rp-play").innerHTML = "&#10074;&#10074; Pause";
     rp.timer = setInterval(() => { rp.idx++; if (rp.idx >= n - 1) { rp.idx = n - 1; stopPlay(); } drawReplay(); }, 140);
   }
-  async function loadReplay(id) {
+  async function loadReplay(id, pickBall) {
     stopPlay(); const box = $("tab-replay"); box.classList.add("skel");
     try {
       const d = await call(`/v1/matches/${id}/replay?top_n=5`);
-      rp.data = d; rp.idx = 0;
+      rp.data = d;
+      rp.idx = typeof pickBall === "number" && Number.isFinite(pickBall) ? Math.max(0, Math.min(d.timeline.length - 1, Math.trunc(pickBall))) : 0;
       const s = d.summary, c = color(s.chasing_team);
       $("rp-summary").innerHTML = `<span class="tag" style="background:${c}">${esc(abbr(s.chasing_team))}</span><span class="big">${s.final_score}/${s.final_wickets}</span><span class="meta">chasing ${s.target} vs ${esc(abbr(s.bowling_team))} · ${esc(s.venue)} · ${esc(s.date.slice(0, 10))}</span><span class="need">${s.chasing_won ? esc(abbr(s.chasing_team)) + " won" : esc(abbr(s.bowling_team)) + " won"} · max swing ${(s.max_swing * 100).toFixed(0)} pp</span>`;
       $("rp-slider").max = d.timeline.length - 1; $("rp-slider").value = 0;
@@ -657,7 +673,7 @@
         kc("League par, 1st innings", r.projected_innings_1, `80% range ${r.innings_1_pi_80[0]}–${r.innings_1_pi_80[1]} · same for every team and venue`, "nu") +
         kc(`Average 1st innings at this venue`, vn.mean ?? "—", vn.matches ? `${vn.matches} matches · spread ±${vn.std ?? "—"}` : "no matches here yet", "up") +
         kc(`${esc(abbr(a))} v ${esc(abbr(b))} head-to-head`, `${h.wins_a}–${h.wins_b}`, `${h.matches} completed matches`, h.wins_a >= h.wins_b ? "up" : "dn") +
-        kc(`${esc(abbr(a))} win`, pct(r.p_batting_team_win, 0), "weak prior", "nu") + kc(`${esc(abbr(b))} win`, pct(r.p_bowling_team_win, 0), "weak prior", "nu");
+        kc(`${esc(abbr(a))} win`, pct(r.p_batting_team_win, 1), "weak prior", "nu") + kc(`${esc(abbr(b))} win`, pct(r.p_bowling_team_win, 1), "weak prior", "nu");
     } catch (e) { $("p-out").innerHTML = `<p class="err-msg">Could not load the pre-match prediction (${esc(e.message)}).</p>`; }
     renderPreMetrics();
   }
@@ -737,10 +753,14 @@
         if (Q.get("bat")) $("batter").value = Q.get("bat");
         if (Q.get("bowl")) $("bowler").value = Q.get("bowl");
         applyPreset({ name: "", ...shared });
-      } else applyPreset(PRESETS[1]);
-      if (!shared && el.chase.value !== myTeam && teams.includes(myTeam)) {
-        if (el.bowl.value === myTeam) el.bowl.value = el.chase.value;
-        el.chase.value = myTeam; document.querySelectorAll("#presets button").forEach((b) => b.classList.remove("on")); compute();
+      } else {
+        const start = { ...PRESETS[1] };
+        if (start.chase !== myTeam && teams.includes(myTeam)) {
+          if (start.bowl === myTeam) start.bowl = start.chase;
+          start.chase = myTeam;
+          start.name = "";
+        }
+        applyPreset(start);
       }
       loadPlayers();
       call("/v1/players/impact?role=bat&min_balls=300&limit=100").then((r) => {

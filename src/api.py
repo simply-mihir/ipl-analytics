@@ -339,8 +339,14 @@ def predict_live_projection(req: LiveChaseRequest):
     steps = list(range(0, rem + 1, 6))
     if steps[-1] != rem:
         steps.append(rem)
+    capped_req = min(req_rate, 36.0)
+    req_label = (
+        "Scores at the required rate"
+        if req_rate <= 36.0
+        else "Scores at max legal pace (36/over)"
+    )
     scenarios = [
-        ("Scores at the required rate", req_rate, 0),
+        (req_label, capped_req, 0),
         ("Keeps the current run rate", cur_rate, 0),
         ("Current run rate, wicket every 2 overs", cur_rate, 12),
     ]

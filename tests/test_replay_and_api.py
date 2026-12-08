@@ -44,7 +44,7 @@ def test_shapley_drivers_satisfy_exact_efficiency():
 def test_replay_match_and_wpa_attribution():
     _, _, live_model, _ = load_all("models")
     matches, deliveries, innings = load_processed_or_build()
-    ctx = build_live_context_lookup(innings)
+    ctx = build_live_context_lookup(innings, matches, deliveries)
 
     valid_mid = int(matches.dropna(subset=["winner"]).iloc[-1]["id"])
     summary, rep_df = replay_match(valid_mid, matches, deliveries, live_model, ctx)

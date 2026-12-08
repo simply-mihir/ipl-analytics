@@ -119,7 +119,7 @@
       <div class="g card rv"><div class="ct">Next over, 1,500 simulations</div><div class="k">Optionally name a batter and bowler</div>
         <div class="two nb-pick"><label>Batter on strike <input id="batter" list="players-bat" placeholder="league average" spellcheck="false"></label><label>Bowler <input id="bowler" list="players-bowl" placeholder="league average" spellcheck="false"></label><datalist id="players-bat"></datalist><datalist id="players-bowl"></datalist></div>
         <div class="stats" id="nb-kpis"></div><p class="note" id="nb-note"></p></div>
-      <div class="g card rv"><div class="ct">Beats the obvious baselines</div><div class="k">Log-loss, lower is better · paired gain 0.024 nats</div><div id="nb-base" class="basebars"></div></div>
+      <div class="g card rv"><div class="ct">Beats the obvious baselines</div><div class="k">Log-loss, lower is better · paired gain <span id="nb-gain">0.024</span> nats</div><div id="nb-base" class="basebars"></div></div>
     </div>
   </div>
 </section>
@@ -189,7 +189,7 @@
     <a class="lk" href="https://github.com/simply-mihir/ipl-analytics/blob/main/docs/DEMO_SCRIPT.md" target="_blank" rel="noopener"><span>Demo walkthrough<small>Captioned, under 3 minutes</small></span><i aria-hidden="true">&#8599;</i></a>
     <a class="lk" href="https://simply-mihir-ipl-analytics-api.hf.space/v1/metadata" target="_blank" rel="noopener"><span>Raw API metadata<small>Teams, venues, provenance</small></span><i aria-hidden="true">&#8599;</i></a>
   </div>
-  <div class="k">Data: Cricsheet, 2008–2026. Chronological hold-out with match-clustered bootstrap intervals. 237 hold-out matches give wide intervals, so read the numbers with that in mind. Built by <a href="https://github.com/simply-mihir" target="_blank" rel="noopener">simply-mihir</a>.</div>
+  <div class="k">Data: Cricsheet, <span id="ft-seasons">2008–2026</span>. Chronological hold-out with match-clustered bootstrap intervals. <span id="ft-hold">237</span> hold-out matches give wide intervals, so read the numbers with that in mind. Built by <a href="https://github.com/simply-mihir" target="_blank" rel="noopener">simply-mihir</a>.</div>
 </section>
 </div>
 <script src="app.js"></script>
