@@ -19,7 +19,7 @@ dependencies = [
     "matplotlib>=3.7,<4.0",
     "seaborn>=0.13",
     "plotly>=5.18",
-    "streamlit>=1.28",
+    "streamlit>=1.48",
     "fastapi>=0.110",
     "uvicorn>=0.27",
 ]
