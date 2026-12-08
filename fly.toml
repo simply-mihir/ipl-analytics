@@ -1,0 +1,30 @@
+# Fly.io config for the FastAPI inference service (uses the repo Dockerfile).
+app = "ipl-analytics-api"      # must be globally unique; change if taken
+primary_region = "sin"         # Singapore; pick the region closest to you
+
+[build]
+
+[env]
+  HEALTH_PORT = "8000"
+
+[processes]
+  app = "uvicorn src.api:app --host 0.0.0.0 --port 8000"
+
+[http_service]
+  internal_port = 8000
+  processes = ["app"]
+  force_https = true
+  auto_stop_machines = "stop"  # scale to zero when idle so it costs ~nothing
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "40s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"               # API peaks ~350 MB; 1 GB leaves headroom
