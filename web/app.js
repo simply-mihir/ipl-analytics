@@ -292,6 +292,25 @@
 
 
   /* ---- tabs, team picker, phases, share, scroll effects ---- */
+  /* Share link = current tab + team + match situation, so the recipient lands on the same view. */
+  const Q = new URLSearchParams(location.search);
+  function shareUrl() {
+    const p = new URLSearchParams();
+    const api = Q.get("api"); if (api) p.set("api", api);
+    p.set("team", myTeam);
+    if (el.chase.options.length) {
+      const s = readState();
+      Object.entries({ c: s.chase, b: s.bowl, v: s.venue, tg: s.target, ov: s.over, bl: s.ball, sc: s.score, wk: s.wkts }).forEach(([k, v]) => p.set(k, v));
+    }
+    const bt = $("batter").value.trim(), bw = $("bowler").value.trim();
+    if (bt) p.set("bat", bt); if (bw) p.set("bowl", bw);
+    const tab = (document.querySelector("#tabs button.on") || {}).dataset;
+    return `${location.origin}${location.pathname}?${p.toString()}#${tab ? tab.go : "live"}`;
+  }
+  function sharedState() {
+    if (!Q.get("tg")) return null;
+    return { chase: Q.get("c"), bowl: Q.get("b"), venue: Q.get("v"), target: +Q.get("tg"), over: +Q.get("ov") || 0, ball: +Q.get("bl") || 0, score: +Q.get("sc") || 0, wkts: +Q.get("wk") || 0 };
+  }
   function showTab(id) {
     document.querySelectorAll("[data-tab]").forEach((p) => { p.hidden = p.dataset.tab !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => { const on = b.dataset.go === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
@@ -343,7 +362,8 @@
       pick.appendChild(b);
     });
     let saved = null; try { saved = localStorage.getItem("ipl-team"); } catch (_) {}
-    applyTheme(THEMES[saved] ? saved : "Mumbai Indians");
+    const qt = Q.get("team");
+    applyTheme(THEMES[qt] ? qt : THEMES[saved] ? saved : "Mumbai Indians");
     document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.go)));
     const h = location.hash.slice(1);
     showTab(document.querySelector(`#tabs [data-go="${h}"]`) ? h : "live");
@@ -352,8 +372,8 @@
     }));
     document.querySelectorAll(".heat").forEach((h2) => { h2.innerHTML = Array.from({ length: 48 }, (_, i) => `<i style="--o:${[.12,.25,.45,.7,.9][(i * 7 + Math.floor(i / 8) * 3) % 5]}"></i>`).join(""); });
     $("share").addEventListener("click", async () => {
-      const b = $("share"); const url = location.href.split("#")[0];
-      try { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; } catch (_) { b.textContent = "Copy the address bar"; }
+      const b = $("share"), url = shareUrl();
+      try { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; } catch (_) { b.textContent = "Copy the address bar"; try { history.replaceState(null, "", url); } catch (__) {} }
       setTimeout(() => { b.textContent = "Share report"; }, 2000);
     });
     const hero = document.querySelector(".hero"), blobs = document.querySelectorAll(".blob");
@@ -539,8 +559,14 @@
         loadPlayers();
       }));
 
-      applyPreset(PRESETS[1]);
-      if (el.chase.value !== myTeam && teams.includes(myTeam)) {
+      const shared = sharedState();
+      if (shared && teams.includes(shared.chase) && teams.includes(shared.bowl) && venues.includes(shared.venue)) {
+        applyPreset({ name: "", ...shared });
+        if (Q.get("bat")) $("batter").value = Q.get("bat");
+        if (Q.get("bowl")) $("bowler").value = Q.get("bowl");
+        compute();
+      } else applyPreset(PRESETS[1]);
+      if (!shared && el.chase.value !== myTeam && teams.includes(myTeam)) {
         if (el.bowl.value === myTeam) el.bowl.value = el.chase.value;
         el.chase.value = myTeam; document.querySelectorAll("#presets button").forEach((b) => b.classList.remove("on")); compute();
       }
