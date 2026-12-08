@@ -9,7 +9,7 @@ pip install -e ".[dev]"   # or: make install
 Pre-trained model artifacts (`models/*.joblib`) and cleaned Parquet data (`data/processed/*.parquet`) are already tracked in Git, so you can launch immediately:
 
 ```bash
-# Interactive 5-tab Streamlit dashboard (http://localhost:8501)
+# Interactive 8-tab Streamlit dashboard (http://localhost:8501)
 streamlit run app/streamlit_app.py
 
 # FastAPI inference service (Swagger UI at http://localhost:8000/docs)

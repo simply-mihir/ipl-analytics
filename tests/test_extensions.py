@@ -15,6 +15,7 @@ from src.models import load_nextball, load_player_impact
 from src.nextball import CLASSES, predict_next_ball, simulate_over
 from src.phases import PHASE_ORDER, phase_drift, prepare_phase_frame, summarize_phases
 from src.players import compute_point_in_time_ratings
+from src.replay import build_live_context_lookup
 
 ROOT = Path(__file__).resolve().parents[1]
 client = TestClient(app)
@@ -161,3 +162,40 @@ def test_frontend_support_endpoints():
 
     card = client.get("/v1/model-card").json()
     assert 0.7 < card["live"]["accuracy"] < 0.9 and len(card["stages"]) == 6
+
+
+def test_simulate_over_stops_once_chase_is_won():
+    artifact, _ = load_nextball(ROOT / "models")
+    # 3 runs needed with 6 balls left: paths stop scoring the moment the target is reached,
+    # so no path can add more than the runs that were needed plus one boundary's overshoot.
+    kw = dict(is_chase=True, over=19, balls_done=114, wickets_lost=4, score=177, runs_last_12=15, target=180)
+    out = simulate_over(artifact, n_sims=800, **kw)
+    assert out["runs"].max() <= 3 + 5  # needs 3; the last scoring ball can overshoot by at most 5 (a six)
+
+
+def test_simulate_over_never_passes_ball_120():
+    artifact, _ = load_nextball(ROOT / "models")
+    kw = dict(is_chase=False, over=19, balls_done=117, wickets_lost=2, score=150, runs_last_12=20)
+    out = simulate_over(artifact, n_sims=500, **kw)
+    assert out["runs"].max() <= 18  # only 3 balls remain, so at most 3 sixes
+
+
+def test_live_projection_endpoint_and_causal_replay_context(data):
+    body = {"chasing_team": "Mumbai Indians", "bowling_team": "Chennai Super Kings", "venue": "Wankhede Stadium",
+            "target": 186, "current_score": 134, "wickets_lost": 3, "legal_balls_done": 84}
+    r = client.post("/v1/predict/live/projection", json=body)
+    assert r.status_code == 200
+    sc = r.json()["scenarios"]
+    assert len(sc) == 3 and all(s["points"][0]["balls"] == 84 for s in sc)
+    assert all(0.0 <= p["p_chasing_win"] <= 1.0 for s in sc for p in s["points"])
+    # scoring at the required rate wins the chase; losing wickets can only lower the current-rate path
+    assert sc[0]["points"][-1]["p_chasing_win"] == 1.0
+    assert sc[2]["points"][-1]["p_chasing_win"] <= sc[1]["points"][-1]["p_chasing_win"]
+    assert client.post("/v1/predict/live/projection", json={**body, "bowling_team": "Mumbai Indians"}).status_code == 422
+
+    matches, deliveries, innings = data
+    ctx = build_live_context_lookup(innings, matches, deliveries)
+    mid = int(matches.dropna(subset=["winner"]).iloc[0]["id"])  # the earliest match: only a handful of prior matches exist
+    assert mid in ctx["causal"]
+    venue = matches[matches["id"] == mid].iloc[0]["venue"]
+    assert ctx["causal"][mid][0] != pytest.approx(ctx["venue_avg"][venue])  # point-in-time, not the full-history average

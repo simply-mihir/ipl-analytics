@@ -17,7 +17,7 @@
 <header class="bar g">
   <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="var(--l)" stroke-width="3"/><path d="M6 17 L11 12 L15 15 L22 7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>IPL Match Intelligence</div>
   <div class="bar-r">
-    <span class="pl nu big">1,193 matches · 2008–2026</span>
+    <span class="pl nu big" id="meta-pill">Loading data…</span>
     <span class="pl nu big">Backing <span id="backing">Mumbai Indians</span></span>
     <span id="status" class="pl up big status wake"><span class="dot"></span><span id="status-text">Connecting…</span></span>
     <button type="button" class="share" id="share">Share report</button>
@@ -27,7 +27,7 @@
 <section class="hero">
   <span class="pl nu">Live win probability · replay · drift monitoring</span>
   <h1>Every ball of an IPL chase, <em>explained.</em></h1>
-  <p class="sub">A chronological, leakage-free model of 283,678 deliveries — with honest baselines, confidence intervals and the negative results left in.</p>
+  <p class="sub">A chronological, leakage-free model of <span id="meta-deliv">hundreds of thousands of</span> deliveries — with honest baselines, confidence intervals and the negative results left in.</p>
   <a class="legend-tip" href="#legend" data-legend><span aria-hidden="true">ⓘ</span> Confused by short forms (WPA, PSI, RRR…)? Tap here for the legend ↓</a>
 </section>
 
@@ -51,11 +51,11 @@
         </div>
         <label>Target (runs needed to win) <output id="o-target"></output><input type="range" id="target" min="80" max="280" value="186"></label>
         <div class="two">
-          <label>Completed overs <output id="o-over"></output><input type="range" id="over" min="0" max="19" value="14"></label>
+          <label>Completed overs <output id="o-over"></output><input type="range" id="over" min="0" max="20" value="14"></label>
           <label>Balls in current over (0–5) <output id="o-ball"></output><input type="range" id="ball" min="0" max="5" value="0"></label>
         </div>
         <label>Current score (runs) <output id="o-score"></output><input type="range" id="score" min="0" max="286" value="134"></label>
-        <label>Wickets lost (so far) <output id="o-wkts"></output><input type="range" id="wkts" min="0" max="9" value="3"></label>
+        <label>Wickets lost (so far) <output id="o-wkts"></output><input type="range" id="wkts" min="0" max="10" value="3"></label>
       </form>
       <div class="result" aria-live="polite">
         <div class="scoreline" id="scoreline"></div>
@@ -69,8 +69,9 @@
 
   <div class="row">
     <div class="g card rv f2">
-      <div class="ch"><div><div class="ct">Win probability through the chase</div><div class="k" id="chase-sub">Sample replay · chasing side</div></div><span class="pl nu big">Overs 0–20</span></div>
-      <div class="chartwrap"><svg id="live-chart" class="chart" viewBox="0 0 640 250" role="img" aria-label="Area chart of the chasing side's win probability through a sample chase"></svg><div id="live-tip" class="tip" hidden></div></div>
+      <div class="ch"><div><div class="ct">Where this chase could go</div><div class="k" id="chase-sub">Three what-if scoring paths from your match situation</div></div><span class="pl nu big" id="chase-range">Overs 14–20</span></div>
+      <div class="chartwrap"><svg id="live-chart" class="chart" viewBox="0 0 640 250" role="img" aria-label="Chasing side's win probability over the remaining overs under three what-if scoring paths"></svg><div id="live-tip" class="tip" hidden></div></div>
+      <div class="chart-legend" id="live-legend"></div>
     </div>
     <div class="g card rv f1 insight">
       <div class="ins-h">&#10022; What moves the number</div>
@@ -81,7 +82,7 @@
   </div>
 
   <div class="row">
-    <div class="g card rv f1"><div class="ct">Accuracy by chase stage</div><div class="k">2023+ hold-out · 26,212 states</div><svg id="stage-chart" class="chart" viewBox="0 0 400 220" role="img" aria-label="Accuracy rises through the chase"></svg></div>
+    <div class="g card rv f1"><div class="ct">Accuracy by chase stage</div><div class="k">2023+ hold-out · <span id="hold-n">…</span> states</div><svg id="stage-chart" class="chart" viewBox="0 0 400 220" role="img" aria-label="Accuracy rises through the chase"></svg></div>
     <div class="g card rv f1 center"><div class="ct left">Quality score</div><div class="k left" id="gauge-sub">Hold-out accuracy</div><svg id="gauge" viewBox="0 0 200 120" class="gauge" role="img" aria-label="Accuracy gauge"></svg><div class="pills" id="gauge-pills"></div></div>
     <div class="g card rv f1"><div class="ct">Model vs baseline</div><div id="base-bars" class="basebars"></div><div class="k">Log-loss, lower is better.</div><div class="note-box"><b>AI note</b> · A modest, real gain: honest about being small.</div></div>
   </div>
@@ -158,10 +159,7 @@
   <div class="g card rv"><div class="ct">Before a ball is bowled</div>
     <div class="three"><label>Batting first <select id="p-bat"></select></label><label>Bowling first <select id="p-bowl"></select></label><label>Venue <select id="p-venue"></select></label></div></div>
   <div id="p-out" class="kcards" aria-live="polite"></div>
-  <div class="row">
-    <div class="g card rv f1"><div class="k">Pre-match win probability</div><div class="bigno">50.2%</div><span class="pl dn">no signal</span><p class="k para">CI 43.9–56.1 against a 49.4% base rate. Franchise and venue alone do not predict winners.</p></div>
-    <div class="g card rv f1"><div class="k">Pre-match 1st-innings score</div><div class="bigno">Average error 35.7 runs</div><span class="pl nu">rolling league par</span><p class="k para">No learned model beat the par benchmark on validation, so none ships.</p></div>
-    <div class="g card rv f1"><div class="k">Live 1st-innings projection</div><div class="bigno">Average error 24.9 runs</div><span class="pl up">vs 32.6 run-rate</span><p class="k para">R² 0.49, 95% confidence interval 22.8–26.8 runs.</p></div>
+  <div class="row" id="mc-pre"><p class="k">Loading…</p>
   </div>
 </section>
 
@@ -171,7 +169,7 @@
   <div class="g card rv"><div class="ct">Live accuracy by chase stage</div><div id="mc-stages" class="bars"></div></div>
   <div class="row">
     <div class="g card rv f1"><div class="ct">What I learned the hard way</div><div class="lessons"><div>Random splits and global Elo inflated pre-match accuracy to about 67%; the true level is about 50%.</div><div>The early boosted model looked like it needed calibration. That was an artefact of a leaky validation split.</div><div>A 2 KB logistic regression beat a 9.6 MB boosted ensemble on log-loss.</div></div></div>
-    <div class="g card rv f1 insight"><div class="ins-h">&#10022; Negative result</div><div class="ins-t">Adding batter and bowler identities gave no reliable gain.</div><p class="ins-p">Paired log-loss (prediction error) difference −0.001 (95% confidence interval −0.005 to +0.002), so the simpler chase-state model stays.</p></div>
+    <div class="g card rv f1 insight"><div class="ins-h">&#10022; Negative result</div><div class="ins-t">Adding batter and bowler identities gave no reliable gain.</div><p class="ins-p" id="neg-p">Loading the paired comparison…</p></div>
   </div>
 </section>
 </main>

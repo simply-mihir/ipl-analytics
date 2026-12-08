@@ -111,7 +111,7 @@
     const over = +el.over.value, ball = +el.ball.value;
     return {
       chase: el.chase.value, bowl: el.bowl.value, venue: el.venue.value,
-      target, over, ball, balls: over * 6 + ball, score: Math.min(+el.score.value, target + 6), wkts: +el.wkts.value,
+      target, over, ball: over >= 20 ? 0 : ball, balls: Math.min(120, over * 6 + ball), score: Math.min(+el.score.value, target + 6), wkts: +el.wkts.value,
     };
   }
 
@@ -120,6 +120,8 @@
     el.score.max = target + 6;
     if (+el.score.value > target + 6) el.score.value = target + 6;
     $("o-target").textContent = target;
+    el.ball.max = +el.over.value >= 20 ? 0 : 5;
+    if (+el.ball.value > +el.ball.max) el.ball.value = el.ball.max;
     $("o-over").textContent = el.over.value;
     $("o-ball").textContent = el.ball.value;
     $("o-score").textContent = el.score.value;
@@ -137,14 +139,22 @@
   }
 
   const kcard = (t, v, pillText, cls, arrow) => `<div class="kc rv in"><div class="t"><span>${t}</span>${arrow ? '<span class="arr" aria-hidden="true">&#8599;</span>' : ""}</div><b>${v}</b><span class="pl ${cls || ""}">${pillText}</span></div>`;
+  /* A chase is over once the target is passed, all ten wickets are down, or 20 overs are bowled. */
+  const isFinished = (s) => s.score >= s.target || s.wkts >= 10 || s.balls >= 120;
+  function outcome(s) {
+    if (s.score >= s.target) { const w = 10 - s.wkts, left = 120 - s.balls; return { win: 1, text: `${abbr(s.chase)} won by ${w} wicket${w === 1 ? "" : "s"}${left ? ` with ${left} ball${left === 1 ? "" : "s"} to spare` : ""}` }; }
+    const margin = s.target - 1 - s.score;
+    if (margin === 0) return { win: 0.5, text: "Scores level: tie, decided by a Super Over" };
+    return { win: 0, text: `${abbr(s.bowl)} won by ${margin} run${margin === 1 ? "" : "s"}${s.wkts >= 10 ? " (all out)" : ""}` };
+  }
   function renderLive(s, r) {
-    const c = color(s.chase);
-    const left = r.p_chasing_win, right = r.p_bowling_win, cs = r.chase_state;
+    const c = color(s.chase), done = isFinished(s), res = done ? outcome(s) : null;
+    const left = done ? res.win : r.p_chasing_win, right = done ? 1 - res.win : r.p_bowling_win, cs = r.chase_state;
     $("scoreline").innerHTML =
       `<span class="tag" style="background:${c}">${esc(abbr(s.chase))}</span>` +
       `<span class="big">${s.score}/${s.wkts}</span>` +
       `<span class="meta">(${s.over}.${s.ball} overs · target ${s.target})</span>` +
-      `<span class="need">${esc(abbr(s.chase))} need ${cs.runs_to_win} off ${cs.balls_remaining}</span>`;
+      `<span class="need">${done ? esc(res.text) : `${esc(abbr(s.chase))} need ${cs.runs_to_win} off ${cs.balls_remaining}`}</span>`;
     $("pl-left").textContent = `${abbr(s.chase)} ${pct(left)}`;
     $("pl-right").textContent = `${pct(right)} ${abbr(s.bowl)}`;
     const fill = $("pb-fill");
@@ -152,10 +162,11 @@
     fill.style.background = c;
     fill.parentElement.style.background = color(s.bowl, "#334155");
     $("kcards").innerHTML =
-      kcard(`${esc(abbr(s.chase))} win probability`, pct(left, 0), left >= 0.5 ? "&#9650; favoured" : "&#9660; behind", left >= 0.5 ? "up" : "dn", true) +
-      kcard("Runs to win", cs.runs_to_win, `off ${cs.balls_remaining} balls`, "nu", true) +
-      kcard("Required run rate", cs.required_run_rate.toFixed(2), `current ${cs.current_run_rate.toFixed(2)}`, cs.required_run_rate > cs.current_run_rate ? "dn" : "up", true) +
+      kcard(done ? "Result" : `${esc(abbr(s.chase))} win probability`, done ? (res.win === 1 ? "Won" : res.win === 0.5 ? "Tie" : "Lost") : pct(left, 0), done ? esc(res.text) : left >= 0.5 ? "&#9650; favoured" : "&#9660; behind", done ? "nu" : left >= 0.5 ? "up" : "dn", true) +
+      kcard("Runs to win", cs.runs_to_win, done ? (s.score >= s.target ? "target reached" : `off ${cs.balls_remaining} balls`) : `off ${cs.balls_remaining} balls`, "nu", true) +
+      kcard("Required run rate", done ? "—" : cs.required_run_rate.toFixed(2), `current ${cs.current_run_rate.toFixed(2)}`, !done && cs.required_run_rate > cs.current_run_rate ? "dn" : "up", true) +
       kcard("Wickets in hand", cs.wickets_in_hand, `${s.wkts} lost`, "nu", true);
+    if (done) { $("drivers").innerHTML = '<p class="note">The innings is over, so there is nothing left to explain.</p>'; $("ins-title").textContent = res.text + "."; return; }
     const d = ((r.drivers && r.drivers.drivers) || []).slice().sort((x, y) => Math.abs(y.contribution) - Math.abs(x.contribution));
     const top = d.slice(0, 3), mx = Math.max(0.01, ...top.map((x) => Math.abs(x.contribution)));
     $("drivers").innerHTML = top.map((x) => {
@@ -168,6 +179,10 @@
     }
   }
 
+  function renderNextDone() {
+    $("donut").innerHTML = ""; $("donut-legend").innerHTML = ""; $("nb-kpis").innerHTML = "";
+    $("nb-note").textContent = "The innings is over (target reached, all out, or 20 overs bowled), so there is no next ball.";
+  }
   function renderNext(r, s) {
     const p = r.probabilities;
     let off = 0; const C = 251.3;
@@ -186,11 +201,22 @@
       : "";
   }
 
+  /* ---- one shared fetch of the model card: headline numbers on every tab come from here, never hard-coded ---- */
+  let cardP = null;
+  const getCard = () => (cardP = cardP || whenReady.then(() => call("/v1/model-card")).catch((e) => { cardP = null; throw e; }));
+  const nf = (n) => Number(n).toLocaleString("en-US");
+  function fillMeta(m) {
+    const mt = m.meta || {};
+    if (mt.n_matches) $("meta-pill").textContent = `${nf(mt.n_matches)} matches · ${Math.max(2008, mt.first_season || 2008)}–${mt.last_season}`;
+    if (mt.n_deliveries) $("meta-deliv").textContent = nf(mt.n_deliveries);
+    if (m.live && m.live.n_test_balls) $("hold-n").textContent = nf(m.live.n_test_balls);
+  }
+
   /* ---- model-backed extras on the Live and Next Ball tabs ---- */
   const baseBar = (label, val, frac, col) => `<div class="bb"><div class="bh"><span>${label}</span><b>${val}</b></div><div class="bt"><div class="bf" style="width:${(frac * 100).toFixed(0)}%;background:${col}"></div></div></div>`;
   async function loadLiveExtras() {
     try {
-      const m = await call("/v1/model-card"), L = m.live;
+      const m = await getCard(), L = m.live; fillMeta(m);
       const stages = Object.entries(m.stages);
       const bw = 50, gap = 16, ids = stages.map(([k]) => k);
       $("stage-chart").innerHTML = `<defs><pattern id="ht" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="rgba(var(--lr),.18)"/><line x1="0" y1="0" x2="0" y2="8" stroke="var(--l)" stroke-width="3"/></pattern></defs>` +
@@ -205,31 +231,37 @@
       $("gauge-pills").innerHTML = `<span class="pl nu">Brier ${L.brier_score.toFixed(3)}</span><span class="pl up">Calibration error ${L.ece.toFixed(3)}</span>`;
       const base = Object.entries(L.baselines || {}).find(([k]) => k.startsWith("Logistic"));
       if (base) $("base-bars").innerHTML = baseBar("Chase-state logistic (shipped)", L.log_loss.toFixed(3), 0.9, "linear-gradient(90deg,var(--a),var(--l2))") + baseBar("4-variable logistic", base[1].log_loss.toFixed(3), 0.95, "rgba(255,255,255,.35)");
-      const nb = m.nextball || {};
-      $("nb-base").innerHTML = baseBar("Next-ball model", "1.482", 0.96, "var(--a)") + baseBar("Frequencies by over", "1.506", 0.98, "rgba(255,255,255,.4)") + baseBar("League average", "1.536", 1, "rgba(255,255,255,.4)");
+      const nt = (m.nextball || {}).test || {}, best = nt["Boosted: state + batter/bowler ratings"] || nt["Boosted: match state only"], byOver = nt["Frequencies by innings and over"], lg = nt["League frequencies"];
+      if (best && byOver && lg) { const mx = lg.log_loss; $("nb-base").innerHTML = baseBar("Next-ball model", best.log_loss.toFixed(3), best.log_loss / mx, "var(--a)") + baseBar("Frequencies by over", byOver.log_loss.toFixed(3), byOver.log_loss / mx, "rgba(255,255,255,.4)") + baseBar("League average", lg.log_loss.toFixed(3), 1, "rgba(255,255,255,.4)"); }
     } catch (e) { $("base-bars").innerHTML = `<p class="err-msg">Could not load model metrics (${esc(e.message)}).</p>`; }
-    try { // sample replay curve: a real held-out chase, drawn like the design's area chart
-      const demo = (await call("/v1/matches/demo")).matches[0];
-      const d = await call(`/v1/matches/${demo.match_id}/replay?top_n=1`);
-      drawAreaChart(d); $("chase-sub").textContent = `Sample replay · ${abbr(d.summary.chasing_team)} chasing ${d.summary.target} vs ${abbr(d.summary.bowling_team)}`;
-    } catch (e) { $("chase-sub").textContent = "Sample replay unavailable"; }
   }
-  function drawAreaChart(d) {
-    const t = d.timeline, n = t.length, W = 640, H = 250, px = 42, X = (i) => px + (i / Math.max(1, n - 1)) * (W - px), Y = (p) => 30 + (1 - p) * 160;
-    const pts = t.map((r, i) => `${X(i).toFixed(1)},${Y(r.p_chase).toFixed(1)}`).join(" L");
-    const svg = $("live-chart");
-    svg.innerHTML = `<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--l)" stop-opacity=".55"/><stop offset="1" stop-color="var(--l)" stop-opacity="0"/></linearGradient></defs>` +
+  /* Win probability over the remaining overs under three illustrative scoring paths, from the user's own state. */
+  const PROJ_STYLE = [["var(--l2)", "", 3], ["#fff", "", 3], ["#ef4444", "6 5", 2.5]];
+  function drawProjection(d, s) {
+    const svg = $("live-chart"), W = 640, H = 250, px = 42, x0 = s.balls / 6, X = (o) => px + ((o - x0) / Math.max(0.5, 20 - x0)) * (W - px - 8), Y = (p) => 30 + (1 - p) * 160;
+    const sc = d.scenarios;
+    $("chase-range").textContent = `Overs ${x0 % 1 ? x0.toFixed(1) : x0}–20`;
+    $("chase-sub").textContent = `${abbr(s.chase)} from ${s.score}/${s.wkts} after ${s.over}.${s.ball} overs · three what-if scoring paths`;
+    const path = (pts) => pts.map((p) => `${X(p.over).toFixed(1)},${Y(p.p_chasing_win).toFixed(1)}`).join(" L");
+    const mid = sc[1].points;
+    svg.innerHTML = `<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--l)" stop-opacity=".45"/><stop offset="1" stop-color="var(--l)" stop-opacity="0"/></linearGradient></defs>` +
       `<g stroke="rgba(255,255,255,.1)"><line x1="${px}" y1="30" x2="${W}" y2="30"/><line x1="${px}" y1="110" x2="${W}" y2="110" stroke-dasharray="4 5"/><line x1="${px}" y1="190" x2="${W}" y2="190"/></g>` +
-      `<g fill="#9ea4b8" font-size="12"><text x="0" y="34">100%</text><text x="8" y="114">50%</text><text x="14" y="194">0%</text></g>` +
-      `<path d="M${X(0)},190 L${pts} L${X(n - 1)},190Z" fill="url(#ar)"/><path d="M${pts}" fill="none" stroke="var(--l2)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>` +
-      `<line id="lc-v" x1="0" y1="30" x2="0" y2="190" stroke="#fff" stroke-opacity=".35" stroke-dasharray="3 4" visibility="hidden"/><circle id="lc-d" r="6" fill="#fff" stroke="var(--a)" stroke-width="3" visibility="hidden"/>`;
-    const tip = $("live-tip"), wrap = svg.parentElement;
-    const show = (i) => { const r = t[i], x = X(i), y = Y(r.p_chase), k = wrap.clientWidth / W;
-      $("lc-v").setAttribute("x1", x); $("lc-v").setAttribute("x2", x); $("lc-d").setAttribute("cx", x); $("lc-d").setAttribute("cy", y);
-      ["lc-v", "lc-d"].forEach((id) => $(id).setAttribute("visibility", "visible"));
-      tip.hidden = false; tip.style.left = `${x * k}px`; tip.style.top = `${y * k * (svg.clientHeight / (H * k))}px`; tip.textContent = `Over ${r.over_label} · ${(r.p_chase * 100).toFixed(0)}%`; };
-    show(Math.round(n * 0.75));
-    svg.onmousemove = (e) => { const b = svg.getBoundingClientRect(), xx = ((e.clientX - b.left) / b.width) * W; show(Math.max(0, Math.min(n - 1, Math.round(((xx - px) / (W - px)) * (n - 1))))); };
+      `<g fill="#9ea4b8" font-size="12"><text x="0" y="34">100%</text><text x="8" y="114">50%</text><text x="14" y="194">0%</text><text x="${px}" y="212">over ${x0 % 1 ? x0.toFixed(1) : x0}</text><text x="${W - 40}" y="212">over 20</text></g>` +
+      `<path d="M${X(mid[0].over)},190 L${path(mid)} L${X(mid[mid.length - 1].over)},190Z" fill="url(#ar)"/>` +
+      sc.map((x, i) => `<path d="M${path(x.points)}" fill="none" stroke="${PROJ_STYLE[i][0]}" stroke-width="${PROJ_STYLE[i][2]}" ${PROJ_STYLE[i][1] ? `stroke-dasharray="${PROJ_STYLE[i][1]}"` : ""} stroke-linejoin="round" stroke-linecap="round"/>`).join("") +
+      `<line id="lc-v" x1="0" y1="30" x2="0" y2="190" stroke="#fff" stroke-opacity=".35" stroke-dasharray="3 4" visibility="hidden"/>`;
+    $("live-legend").innerHTML = sc.map((x, i) => `<span><i style="background:${PROJ_STYLE[i][0]}"></i>${esc(x.name)}</span>`).join("");
+    const tip = $("live-tip"), wrap = svg.parentElement, n = mid.length;
+    const show = (i) => { const o = mid[i].over, x = X(o), k = wrap.clientWidth / W, ov = Math.floor(o) + (o % 1 ? Math.round((o % 1) * 6) / 10 : 0);
+      $("lc-v").setAttribute("x1", x); $("lc-v").setAttribute("x2", x); $("lc-v").setAttribute("visibility", "visible");
+      tip.hidden = false; tip.style.left = `${x * k}px`; tip.style.top = `${Y(mid[i].p_chasing_win) * k * (svg.clientHeight / (H * k))}px`;
+      tip.textContent = `Over ${ov}: ` + sc.map((z) => pct(z.points[i].p_chasing_win, 0)).join(" · "); };
+    show(Math.min(n - 1, Math.max(1, Math.round(n / 2))));
+    svg.onmousemove = (e) => { const b = svg.getBoundingClientRect(), xx = ((e.clientX - b.left) / b.width) * W; show(Math.max(0, Math.min(n - 1, Math.round(((xx - px) / (W - px - 8)) * (n - 1))))); };
+  }
+  function renderProjectionDone(s) {
+    $("live-chart").innerHTML = `<text x="320" y="125" text-anchor="middle" fill="#9ea4b8" font-size="15">Nothing left to project: the innings is over.</text>`;
+    $("live-legend").innerHTML = ""; $("live-tip").hidden = true; $("chase-range").textContent = "Final"; $("chase-sub").textContent = outcome(s).text;
   }
 
   /* ---- data flow ---- */
@@ -246,22 +278,31 @@
     s.batter = $("batter").value.trim(); s.bowler = $("bowler").value.trim();
     if (ctl) ctl.abort();
     ctl = new AbortController();
-    const mine = ++seq;
+    const mine = ++seq, done = isFinished(s);
     document.querySelector(".result").classList.add("skel");
     try {
-      const live = call("/v1/predict/live", {
+      const body = {
         chasing_team: s.chase, bowling_team: s.bowl, venue: s.venue, target: s.target,
-        current_score: s.score, wickets_lost: s.wkts, legal_balls_done: s.balls, include_drivers: true,
-      }, ctl.signal);
+        current_score: s.score, wickets_lost: s.wkts, legal_balls_done: s.balls, include_drivers: !done,
+      };
+      if (done) { // finished innings: no next ball or projection to ask for
+        const lr = await call("/v1/predict/live", body, ctl.signal);
+        if (mine !== seq) return;
+        renderLive(s, lr); renderNextDone(); renderProjectionDone(s);
+        return;
+      }
+      const live = call("/v1/predict/live", body, ctl.signal);
+      const proj = call("/v1/predict/live/projection", body, ctl.signal);
       const nb = call("/v1/predict/next-ball", {
         batting_team: s.chase, bowling_team: s.bowl, venue: s.venue, innings: 2, target: s.target,
         legal_balls_done: s.balls, current_score: s.score, wickets_lost: s.wkts,
         batter: s.batter || null, bowler: s.bowler || null, simulate_over: true,
       }, ctl.signal);
-      const [lr, nr] = await Promise.all([live, nb]);
+      const [lr, nr, pr] = await Promise.all([live, nb, proj]);
       if (mine !== seq) return;
       renderLive(s, lr);
       renderNext(nr, s);
+      drawProjection(pr, s);
     } catch (e) {
       if (e.name === "AbortError") return;
       $("drivers").innerHTML = `<p class="err-msg">Could not reach the model API (${esc(e.message)}). Try again in a moment.</p>`;
@@ -276,7 +317,7 @@
       const box = $("pi-" + role); box.classList.add("skel");
       try {
         const r = await call(`/v1/players/impact?role=${role}&heldout_only=${held}&min_balls=${held ? 300 : 600}&limit=8`);
-        box.innerHTML = r.players.map((p, i) => `<div class="pr"><span class="rk">${i + 1}</span><div class="nm">${esc(p.player)}<span class="k">${esc(p.team)} · ${p.balls} balls</span></div><span class="pl up">+${p.total_wpa.toFixed(2)} WPA</span></div>`).join("");
+        box.innerHTML = r.players.map((p, i) => `<div class="pr"><span class="rk">${i + 1}</span><div class="nm">${esc(p.player)}<span class="k">${esc(p.team)} · ${p.balls} balls</span></div><span class="pl ${p.total_wpa >= 0 ? "up" : "dn"}">${p.total_wpa >= 0 ? "+" : "−"}${Math.abs(p.total_wpa).toFixed(2)} WPA</span></div>`).join("");
       } catch (e) { box.innerHTML = `<p class="err-msg">Could not load leaderboard (${esc(e.message)}).</p>`; }
       finally { box.classList.remove("skel"); }
     }
@@ -356,7 +397,7 @@
         if (!tip || used.has(m[1])) continue;
         used.add(m[1]);
         frag.appendChild(document.createTextNode(t.slice(last, m.index)));
-        const a = document.createElement("abbr"); a.textContent = m[1]; a.dataset.tip = tip; a.tabIndex = 0; frag.appendChild(a); last = m.index + m[1].length;
+        const a = document.createElement("abbr"); a.textContent = m[1]; a.dataset.tip = tip; frag.appendChild(a); last = m.index + m[1].length;
       }
       frag.appendChild(document.createTextNode(t.slice(last))); n.parentNode.replaceChild(frag, n);
     });
@@ -365,9 +406,20 @@
     const side = (e) => { const t = e.target.closest && e.target.closest("abbr[data-tip]"); if (t) t.classList.toggle("r", t.getBoundingClientRect().left > window.innerWidth / 2); };
     document.addEventListener("mouseover", side); document.addEventListener("focusin", side);
     $("legend-grid").innerHTML = GLOSSARY.map(([group, items]) => `<div class="lg-g"><h3>${esc(group)}</h3><dl>` + items.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("") + `</dl></div>`).join("");
-    let pend = null;
-    const run = () => { pend = null; mo.disconnect(); annotate(document.querySelector(".page")); mo.observe(document.querySelector("main"), { childList: true, subtree: true, characterData: true }); };
-    const mo = new MutationObserver(() => { if (!pend) pend = setTimeout(run, 150); });
+    // tap / click toggles a definition (touch screens have no hover); a click elsewhere closes it
+    document.addEventListener("click", (e) => { const t = e.target.closest && e.target.closest("abbr[data-tip]"); document.querySelectorAll("abbr.open").forEach((x) => x !== t && x.classList.remove("open")); if (t) t.classList.toggle("open"); });
+    // re-annotate only the parts of the page that changed, and never the per-frame replay ticker
+    let pend = null; const dirty = new Set();
+    const run = () => {
+      pend = null; mo.disconnect();
+      const roots = [...dirty]; dirty.clear();
+      (roots.length ? roots : [document.querySelector(".page")]).forEach((r) => { if (r.isConnected) annotate(r); });
+      mo.observe(document.querySelector("main"), { childList: true, subtree: true, characterData: true });
+    };
+    const mo = new MutationObserver((recs) => {
+      recs.forEach((r) => { const t = r.target.nodeType === 1 ? r.target : r.target.parentElement; if (t && !t.closest("#rp-event,#rp-ball,#legend,abbr")) dirty.add(t); });
+      if (dirty.size && !pend) pend = setTimeout(run, 150);
+    });
     run();
   }
 
@@ -384,14 +436,20 @@
     }
     const bt = $("batter").value.trim(), bw = $("bowler").value.trim();
     if (bt) p.set("bat", bt); if (bw) p.set("bowl", bw);
-    const tab = (document.querySelector("#tabs button.on") || {}).dataset;
+    const tab = (document.querySelector("#tabs button.on") || {}).dataset, id = tab ? tab.go : "live";
+    // each tab adds its own selections, so the link reopens exactly what the sender was looking at
+    if (id === "replay" && $("rp-match").value) { p.set("rs", $("rp-season").value); p.set("rm", $("rp-match").value); }
+    if (id === "match") { p.set("mb", $("m-bat").value.trim()); p.set("mw", $("m-bowl").value.trim()); p.set("ha", $("h-a").value); p.set("hb", $("h-b").value); p.set("hv", $("h-v").value); }
+    if (id === "pre") { p.set("pb", $("p-bat").value); p.set("pw", $("p-bowl").value); p.set("pv", $("p-venue").value); }
+    if (id === "players") p.set("ph", (document.querySelector("#pi-controls [data-held].on") || {}).dataset.held);
+    if (id === "phases") p.set("pe", phaseEra);
     return `${location.origin}${location.pathname}?${p.toString()}#${tab ? tab.go : "live"}`;
   }
   function sharedState() {
     if (!Q.get("tg")) return null;
     return { chase: Q.get("c"), bowl: Q.get("b"), venue: Q.get("v"), target: +Q.get("tg"), over: +Q.get("ov") || 0, ball: +Q.get("bl") || 0, score: +Q.get("sc") || 0, wkts: +Q.get("wk") || 0 };
   }
-  const fname = (f) => String(f).replace(/\b(\d+(?:\.\d+)?) ov\b/g, "$1 overs").replace(/\bpp\b/g, "percentage points");
+  const fname = (f) => String(f).replace(/\b(\d+(?:\.\d+)?) ov\b/g, "$1 overs").replace(/(\d)\s?pp\b/g, "$1 percentage points").replace(/\bpp\b/g, "percentage points");
   function showTab(id) {
     document.querySelectorAll("[data-tab]").forEach((p) => { p.hidden = p.dataset.tab !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => { const on = b.dataset.go === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
@@ -480,7 +538,7 @@
     try {
       await whenReady;
       const demo = (await call("/v1/matches/demo")).matches;
-      $("rp-demo").innerHTML = demo.map((m) => `<button type="button" data-id="${m.match_id}" data-season="${m.season}">${esc(m.label)}</button>`).join("");
+      $("rp-demo").innerHTML = demo.map((m) => `<button type="button" data-id="${m.match_id}" data-season="${m.season}">${esc(fname(m.label))}</button>`).join("");
       $("rp-demo").addEventListener("click", async (e) => {
         const b = e.target.closest("button"); if (!b) return;
         await loadSeason(+b.dataset.season, +b.dataset.id); loadReplay(+b.dataset.id);
@@ -489,9 +547,9 @@
       $("rp-match").addEventListener("change", () => loadReplay(+$("rp-match").value));
       $("rp-slider").addEventListener("input", () => { stopPlay(); rp.idx = +$("rp-slider").value; drawReplay(); });
       $("rp-play").addEventListener("click", togglePlay);
-      const first = demo[0];
-      await loadSeason(first ? first.season : 2025, first ? first.match_id : null);
-      if (first) loadReplay(first.match_id);
+      const first = demo[0], sharedId = +Q.get("rm") || null;
+      await loadSeason(sharedId ? +Q.get("rs") || 2025 : first ? first.season : 2025, sharedId || (first ? first.match_id : null));
+      if (sharedId || first) loadReplay(sharedId || first.match_id);
     } catch (e) { $("rp-event").textContent = `Could not load replay data (${e.message}).`; rp.inited = false; }
   }
   async function loadSeason(season, pickId) {
@@ -564,7 +622,7 @@
       const h = r.venue.histogram || [], mx = Math.max(1, ...h.map((x) => x.n)), W = 700, H = 200, bw = (W - 40) / Math.max(1, h.length);
       const mean = r.venue.mean, lo = h.length ? h[0].lo : 0, hi = h.length ? h[h.length - 1].hi : 1;
       $("h-hist").innerHTML = h.map((x, i) => { const bh = (x.n / mx) * (H - 40); return `<rect x="${30 + i * bw}" y="${H - 24 - bh}" width="${bw - 4}" height="${bh}" rx="5" fill="var(--l)" fill-opacity=".75"><title>${x.lo}-${x.hi} runs: ${x.n} matches</title></rect><text x="${30 + i * bw + (bw - 4) / 2}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#9ea4b8">${Math.round(x.lo)}</text>`; }).join("") +
-        (mean ? `<line x1="${30 + ((mean - lo) / (hi - lo)) * (h.length * bw)}" x2="${30 + ((mean - lo) / (hi - lo)) * (h.length * bw)}" y1="6" y2="${H - 24}" stroke="#fff" stroke-dasharray="4 4"/>` : "");
+        (mean && hi > lo ? `<line x1="${30 + ((mean - lo) / (hi - lo)) * (h.length * bw)}" x2="${30 + ((mean - lo) / (hi - lo)) * (h.length * bw)}" y1="6" y2="${H - 24}" stroke="#fff" stroke-dasharray="4 4"/>` : "");
     } catch (e) { $("h-cards").innerHTML = `<p class="err-msg">Could not load head-to-head (${esc(e.message)}).</p>`; }
   }
   async function loadMatchup() {
@@ -590,11 +648,30 @@
     if (a === b) { $("p-out").innerHTML = '<p class="err-msg">Pick two different franchises.</p>'; return; }
     const kc = (t, val, pill, cls) => `<div class="kc"><div class="t"><span>${t}</span></div><b>${val}</b><span class="pl ${cls || ""}">${pill}</span></div>`;
     try {
-      const r = await call("/v1/predict/prematch", { batting_team: a, bowling_team: b, venue: v });
-      $("p-out").innerHTML = kc(`${esc(abbr(a))} batting first`, r.projected_innings_1, `80% range ${r.innings_1_pi_80[0]}–${r.innings_1_pi_80[1]}`) +
-        kc(`${esc(abbr(b))} batting first`, r.projected_innings_2, "projected score") +
+      const q = (x) => encodeURIComponent(x);
+      const [r, h] = await Promise.all([call("/v1/predict/prematch", { batting_team: a, bowling_team: b, venue: v }), call(`/v1/analytics/h2h?team_a=${q(a)}&team_b=${q(b)}&venue=${q(v)}`)]);
+      // The shipped score model is the league-wide rolling par: no learned model beat it on validation, so it is the same for every
+      // team pair and venue. Say so once, and show the numbers that do change with the picks (venue record, head-to-head).
+      const vn = h.venue || {};
+      $("p-out").innerHTML =
+        kc("League par, 1st innings", r.projected_innings_1, `80% range ${r.innings_1_pi_80[0]}–${r.innings_1_pi_80[1]} · same for every team and venue`, "nu") +
+        kc(`Average 1st innings at this venue`, vn.mean ?? "—", vn.matches ? `${vn.matches} matches · spread ±${vn.std ?? "—"}` : "no matches here yet", "up") +
+        kc(`${esc(abbr(a))} v ${esc(abbr(b))} head-to-head`, `${h.wins_a}–${h.wins_b}`, `${h.matches} completed matches`, h.wins_a >= h.wins_b ? "up" : "dn") +
         kc(`${esc(abbr(a))} win`, pct(r.p_batting_team_win, 0), "weak prior", "nu") + kc(`${esc(abbr(b))} win`, pct(r.p_bowling_team_win, 0), "weak prior", "nu");
     } catch (e) { $("p-out").innerHTML = `<p class="err-msg">Could not load the pre-match prediction (${esc(e.message)}).</p>`; }
+    renderPreMetrics();
+  }
+  let preMetricsDone = false;
+  async function renderPreMetrics() {
+    if (preMetricsDone) return;
+    try {
+      const m = await getCard(); preMetricsDone = true;
+      const w = m.pre_match.win, sc = m.pre_match.score, fi = m.first_innings, ci = (x) => `${x[0].toFixed(1)}–${x[1].toFixed(1)}`;
+      $("mc-pre").innerHTML =
+        `<div class="g card rv in f1"><div class="k">Pre-match win probability</div><div class="bigno">${pct(w.accuracy)}</div><span class="pl dn">no signal</span><p class="k para">95% confidence interval ${(w.accuracy_ci95[0] * 100).toFixed(1)}–${(w.accuracy_ci95[1] * 100).toFixed(1)} against a ${pct(w.base_rate)} base rate. Franchise and venue alone do not predict winners.</p></div>` +
+        `<div class="g card rv in f1"><div class="k">Pre-match 1st-innings score</div><div class="bigno">Average error ${sc.rmse.toFixed(1)} runs</div><span class="pl nu">${esc(sc.baseline_name)}</span><p class="k para">No learned model beat the par benchmark on validation, so none ships.</p></div>` +
+        `<div class="g card rv in f1"><div class="k">Live 1st-innings projection</div><div class="bigno">Average error ${fi.rmse.toFixed(1)} runs</div><span class="pl up">vs ${fi.baseline_rmse.toFixed(1)} run-rate</span><p class="k para">R² ${fi.r2.toFixed(2)}, 95% confidence interval ${ci(fi.rmse_ci95)} runs.</p></div>`;
+    } catch (e) { $("mc-pre").innerHTML = `<p class="err-msg">Could not load the model metrics (${esc(e.message)}).</p>`; }
   }
 
   /* ---- model card ---- */
@@ -603,13 +680,16 @@
     if (cardLoaded) return;
     try {
       await whenReady;
-      const m = await call("/v1/model-card"); cardLoaded = true;
+      const m = await getCard(); cardLoaded = true; fillMeta(m);
       const L = m.live, base = Object.entries(L.baselines || {}).find(([k]) => k.startsWith("Logistic"));
       const kc = (t, val, pill, cls) => `<div class="kc"><div class="t"><span>${t}</span></div><b>${val}</b><span class="pl ${cls || ""}">${pill}</span></div>`;
       const ci = L.ci95 && L.ci95.accuracy ? `95% confidence interval ${(L.ci95.accuracy[0] * 100).toFixed(1)}–${(L.ci95.accuracy[1] * 100).toFixed(1)}` : "";
       $("mc-cards").innerHTML = kc("Live accuracy", pct(L.accuracy), ci || `${L.n_test_matches} matches`, "up") + kc("Log-loss", L.log_loss.toFixed(3), base ? `baseline ${base[1].log_loss.toFixed(3)}` : "", "up") +
         kc("Brier score / calibration", `${L.brier_score.toFixed(3)}`, `Calibration error ${L.ece.toFixed(3)}`) + kc("ROC-AUC (ranking quality)", L.roc_auc.toFixed(3), `${L.n_test_matches} hold-out matches`) +
         kc("1st-innings average error", m.first_innings.rmse.toFixed(1), `vs ${m.first_innings.baseline_rmse.toFixed(1)} run-rate baseline`, "up");
+      const pv = ((m.player_aware_live || {}).paired_vs_shipped || {})["Logistic + batter/bowler ratings"];
+      if (pv) $("neg-p").textContent = `Paired log-loss (prediction error) difference ${pv.mean_diff.toFixed(3)} (95% confidence interval ${pv.ci95[0].toFixed(3)} to ${pv.ci95[1].toFixed(3)}), so the simpler chase-state model stays.`;
+      else $("neg-p").textContent = m.player_aware_live.verdict || "";
       $("mc-stages").innerHTML = Object.entries(m.stages).map(([k, v]) => barRow(`Overs ${k}`, v.accuracy, `${pct(v.accuracy, 1)} (n=${v.n_balls})`, 1, "var(--l)", false)).join("");
     } catch (e) { $("mc-cards").innerHTML = `<p class="err-msg">Could not load the model card (${esc(e.message)}).</p>`; }
   }
@@ -643,12 +723,20 @@
         loadPlayers();
       }));
 
+      // restore the other tabs' selections from a shared link (before anything loads, so each tab opens once)
+      const setSel = (id, v, list) => { if (v && (!list || list.includes(v))) $(id).value = v; };
+      setSel("m-bat", Q.get("mb")); setSel("m-bowl", Q.get("mw"));
+      setSel("h-a", Q.get("ha"), teams); setSel("h-b", Q.get("hb"), teams); setSel("h-v", Q.get("hv"), venues);
+      setSel("p-bat", Q.get("pb"), teams); setSel("p-bowl", Q.get("pw"), teams); setSel("p-venue", Q.get("pv"), venues);
+      if (Q.get("ph")) document.querySelectorAll("#pi-controls [data-held]").forEach((b) => b.classList.toggle("on", b.dataset.held === Q.get("ph")));
+      if (Q.get("pe") === "old" || Q.get("pe") === "new") { phaseEra = Q.get("pe"); document.querySelectorAll("#ph-era button").forEach((b) => b.classList.toggle("on", b.dataset.era === phaseEra)); }
+
       const shared = sharedState();
       if (shared && teams.includes(shared.chase) && teams.includes(shared.bowl) && venues.includes(shared.venue)) {
-        applyPreset({ name: "", ...shared });
+        // set batter and bowler first so the single request applyPreset makes already includes them
         if (Q.get("bat")) $("batter").value = Q.get("bat");
         if (Q.get("bowl")) $("bowler").value = Q.get("bowl");
-        compute();
+        applyPreset({ name: "", ...shared });
       } else applyPreset(PRESETS[1]);
       if (!shared && el.chase.value !== myTeam && teams.includes(myTeam)) {
         if (el.bowl.value === myTeam) el.bowl.value = el.chase.value;

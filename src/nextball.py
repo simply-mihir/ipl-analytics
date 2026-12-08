@@ -256,6 +256,7 @@ def simulate_over(artifact: dict, *, n_sims: int = 2000, seed: int = 7, **state)
     sc = np.full(n_sims, float(score0))
     wk = np.full(n_sims, float(wk0))
     recent = np.full(n_sims, float(state["runs_last_12"]))
+    recent_w = np.full(n_sims, float(state.get("wkts_last_12", 0.0)))
     lg = {"bat_sr": 132.0, "bat_out_rate": 0.049, "bowl_econ": 1.37, "bowl_wkt_rate": 0.047}
     batter = state.get("batter") or {k: lg[k] for k in BAT_COLS}
     bowler = state.get("bowler") or {k: lg[k] for k in BOWL_COLS}
@@ -268,7 +269,7 @@ def simulate_over(artifact: dict, *, n_sims: int = 2000, seed: int = 7, **state)
         X = pd.DataFrame({
             "is_chase": int(is_chase), "over": min(balls_done // 6, 19), "balls_done": balls_done, "balls_remaining": rem,
             "wickets_lost": wk, "score": sc, "current_rr": 6.0 * sc / max(balls_done, 1) if balls_done else 0.0,
-            "runs_last_12": recent, "wkts_last_12": 0.0, "runs_to_win": rtw,
+            "runs_last_12": recent, "wkts_last_12": recent_w, "runs_to_win": rtw,
             "required_rr": 6.0 * rtw / rem if is_chase else 0.0,
             "venue_avg": state.get("venue_avg", DEFAULT_GLOBAL_MEAN),
             "bat_team_strength": state.get("bat_strength", DEFAULT_GLOBAL_MEAN),
@@ -280,10 +281,14 @@ def simulate_over(artifact: dict, *, n_sims: int = 2000, seed: int = 7, **state)
         k = (P.cumsum(1) < u).sum(1).clip(0, len(CLASSES) - 1)
         r = np.where(k == 0, 0, np.where(k == 1, 1, np.where(k == 2, 2, np.where(k == 3, 3, np.where(k == 4, 4, np.where(k == 5, 6, 0))))))
         w = (k == 6)
-        alive = wk < 10
+        # a path stops scoring once all out, the innings is over (120 balls), or the chase is already won
+        alive = (wk < 10) & ((bd0 + b) < 120)
+        if is_chase and target:
+            alive &= sc < target
         sc = sc + np.where(alive, r, 0)
         gained += np.where(alive, r, 0)
         wk = np.minimum(wk + (w & alive), 10)
         lost += (w & alive)
         recent = np.maximum(recent * (11 / 12) + np.where(alive, r, 0), 0)
+        recent_w = np.maximum(recent_w * (11 / 12) + (w & alive), 0)
     return {"runs": gained.astype(int), "wickets": lost.astype(int)}

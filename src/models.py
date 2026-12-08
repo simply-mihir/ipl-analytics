@@ -6,7 +6,8 @@ Four saved models under models/:
   score_model.joblib                -- Pre-match 1st-innings score regression
   winprob_model.joblib              -- Pre-match win-probability classifier
   live_winprob_model.joblib         -- LIVE 2nd-innings win-probability classifier
-                                       (isotonic-calibrated via GroupKFold)
+                                       (model family chosen on a temporal validation block;
+                                       currently plain logistic regression)
   first_innings_score_model.joblib  -- LIVE 1st-innings projected score regressor
 
 Evaluation methodology:
@@ -426,7 +427,10 @@ def _stage_breakdown(test_df: pd.DataFrame, p_col: str, y_col: str = "chasing_wo
 
 
 def train_live_winprob_model(matches: pd.DataFrame, deliveries: pd.DataFrame):
-    """Calibrated live 2nd-innings win-probability classifier (temporal + group-aware).
+    """Live 2nd-innings win-probability classifier (temporal + group-aware).
+
+    Candidates (logistic, boosted raw / isotonic / sigmoid, blend) compete on a temporal validation block;
+    the winner is stored in ``metrics["model"]`` (currently plain logistic regression).
 
     * Boosting iterations are chosen on a temporal validation block (no random ball-level splits,
       so no ball from a validation match ever leaks into fitting).
@@ -620,7 +624,7 @@ def train_first_innings_score_model(matches: pd.DataFrame, deliveries: pd.DataFr
 
 def find_dramatic_matches(matches, deliveries, innings, live_model, min_season: int, top_k: int = 6) -> list[dict]:
     """Rank held-out chases by the largest win-probability swing (used for 1-click demo replays)."""
-    ctx = build_live_context_lookup(innings)
+    ctx = build_live_context_lookup(innings, matches, deliveries)
     cand = matches.dropna(subset=["winner", "season"])
     cand = cand[cand["season"] >= min_season]
     rows = []
@@ -672,7 +676,7 @@ def build_and_save_all(
     print("\nTraining pre-match win-probability classifier (temporal split)...")
     win_model, win_metrics = train_winprob_model(feats)
 
-    print("\nTraining calibrated LIVE 2nd-innings win-probability classifier...")
+    print("\nTraining LIVE 2nd-innings win-probability classifier (best candidate on temporal validation)...")
     live_model, live_metrics = train_live_winprob_model(matches, deliveries)
 
     print("\nTraining LIVE 1st-innings projected score regressor...")
@@ -736,7 +740,7 @@ def build_and_save_all(
     print(f"   R²       = {score_metrics['r2']:.4f} | RMSE = {score_metrics['rmse']:.2f} | MAE = {score_metrics['mae']:.2f} ({score_metrics['selected']})")
     print("Pre-match WIN-PROB model:")
     print(f"   Acc      = {win_metrics['accuracy']:.4f} | AUC = {win_metrics['roc_auc']:.4f} | LogLoss = {win_metrics['log_loss']:.4f} | Brier = {win_metrics['brier_score']:.4f} ({win_metrics['selected']})")
-    print("LIVE 2nd-innings WIN-PROB model (isotonic calibrated):")
+    print(f"LIVE 2nd-innings WIN-PROB model (selected: {live_metrics['model']}):")
     print(f"   Acc      = {live_metrics['accuracy']:.4f} | AUC = {live_metrics['roc_auc']:.4f} | LogLoss = {live_metrics['log_loss']:.4f} | Brier = {live_metrics['brier_score']:.4f} | ECE = {live_metrics['ece']:.4f}")
     for stage, vals in live_metrics["accuracy_by_stage"].items():
         print(f"     overs {stage:>5s}: acc = {vals['accuracy']:.3f}, AUC = {vals['roc_auc']:.3f}, Brier = {vals['brier']:.3f}, n={vals['n_balls']:,}")

@@ -59,7 +59,7 @@ CIs are match-clustered bootstrap intervals. The full story, including what did 
 
 | | Streamlit dashboard | Web app (`web/`) |
 |---|---|---|
-| Purpose | Deep analysis: 8 tabs, replay, player impact, phases, model card | Fast, shareable demo: live chase, next ball, player impact |
+| Purpose | Deep analysis: 8 tabs, replay, player impact, phases, model card | Fast, shareable demo with all 8 tabs (live chase, replay, next ball, player impact, phases, matchups, pre-match, model card) and shareable links |
 | Stack | Python, Streamlit, Plotly | Plain HTML, CSS and JavaScript, no build step |
 | Data | Loads models in-process | Calls the hosted FastAPI service over HTTPS (CORS enabled) |
 | Hosting | Streamlit Cloud | GitHub Pages, deployed by `deploy-web.yml` |
@@ -75,7 +75,7 @@ The web app handles the free API host's cold start (it polls `/health` and shows
 - **Replay tab:** scrub or auto-play any historical chase; every delivery gets a win-probability delta, with top turning points and WPA leaderboards for batters and bowlers. Demo matches are the most dramatic *held-out* chases, ranked at training time.
 - **Model Card tab:** model vs baselines with CIs, reliability curve, accuracy by chase stage, the PSI/KS drift audit, and data provenance.
 - **Monitoring log:** a scheduled job appends a drift snapshot to [`reports/drift_history.csv`](reports/drift_history.csv) after every data sync; the Model Card tab shows it.
-- **FastAPI service:** `/v1/predict/next-ball`, `/v1/players/impact`, `/v1/analytics/phases`, `/v1/analytics/h2h`, `/v1/analytics/matchup`, `/v1/matches` (+ `/demo`, `/{id}/replay`), `/v1/model-card` (these power every tab of the web app) plus the live, first-innings and pre-match endpoints; typed responses, unknown teams/venues rejected with HTTP 422 plus the valid names, `GET /v1/metadata`, latency header on every response.
+- **FastAPI service:** `/v1/predict/next-ball`, `/v1/players/impact`, `/v1/analytics/phases`, `/v1/analytics/h2h`, `/v1/analytics/matchup`, `/v1/matches` (+ `/demo`, `/{id}/replay`), `/v1/model-card` (these power every tab of the web app) plus the live (and `/v1/predict/live/projection`, the what-if win-probability paths on the Live tab), first-innings and pre-match endpoints; typed responses, unknown teams/venues rejected with HTTP 422 plus the valid names, `GET /v1/metadata`, latency header on every response.
 
 ## Architecture
 

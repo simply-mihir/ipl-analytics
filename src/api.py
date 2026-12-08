@@ -15,6 +15,7 @@ Endpoints:
   GET  /v1/matches                 - Completed matches for a season (id, date, teams, venue); /v1/matches/demo = dramatic held-out chases
   GET  /v1/analytics/h2h           - Franchise head-to-head + venue scoring profile
   GET  /v1/analytics/matchup       - Batter vs bowler record with phase breakdown
+  POST /v1/predict/live/projection - Win-probability path over the remaining overs under three scoring scenarios
   GET  /v1/model-card              - Headline hold-out metrics, baselines and stage accuracy
 
 Run locally:
@@ -100,7 +101,7 @@ def _artifacts():
         raw_dir=ROOT / "data" / "raw",
         processed_dir=ROOT / "data" / "processed",
     )
-    context = build_live_context_lookup(innings)
+    context = build_live_context_lookup(innings, matches, deliveries)
     return {
         "score_model": score_model,
         "win_model": win_model,
@@ -311,6 +312,53 @@ def predict_live(req: LiveChaseRequest):
             bowling_team_strength=b_str,
         )
     return resp
+
+
+@app.post("/v1/predict/live/projection")
+def predict_live_projection(req: LiveChaseRequest):
+    """Win probability at every remaining over boundary under three simple what-if scoring paths.
+
+    The paths are illustrative, not forecasts: (1) score at exactly the required rate, (2) keep the current
+    run rate, (3) keep the current run rate but lose a wicket every second over.
+    """
+    if req.chasing_team == req.bowling_team:
+        raise HTTPException(status_code=422, detail="chasing_team and bowling_team must differ.")
+    art = _artifacts()
+    _validate_names(art, teams=[req.chasing_team, req.bowling_team], venue=req.venue)
+    ctx = art["context"]
+    g_mean = ctx["global_mean"]
+    v_avg = float(ctx["venue_avg"].get(req.venue, g_mean))
+    c_str = float(ctx["chasing_strength"].get(req.chasing_team, g_mean))
+    b_str = float(ctx["bowling_strength"].get(req.bowling_team, g_mean))
+
+    b0, s0, w0 = req.legal_balls_done, req.current_score, req.wickets_lost
+    rem = 120 - b0
+    need = max(req.target - s0, 0)
+    cur_rate = (6.0 * s0 / b0) if b0 else 8.0  # runs per over; 8.0 is a neutral T20 pace before the first ball
+    req_rate = 6.0 * need / rem if rem else 0.0
+    steps = list(range(0, rem + 1, 6))
+    if steps[-1] != rem:
+        steps.append(rem)
+    scenarios = [
+        ("Scores at the required rate", req_rate, 0),
+        ("Keeps the current run rate", cur_rate, 0),
+        ("Current run rate, wicket every 2 overs", cur_rate, 12),
+    ]
+    rows, meta = [], []
+    for name, rate, wk_every in scenarios:
+        for k in steps:
+            runs = s0 + int(round(rate * k / 6.0))
+            wk = min(10, w0 + (k // wk_every if wk_every else 0))
+            meta.append((name, b0 + k, runs, wk))
+            rows.append(compute_live_state_features(
+                target=req.target, current_score=runs, wickets_lost=wk, legal_balls_done=b0 + k,
+                venue_avg=v_avg, chasing_team_strength=c_str, bowling_team_strength=b_str))
+    probs = art["live_model"].predict_proba(pd.DataFrame(rows)[LIVE_FEATURE_COLS].values)[:, 1]
+    out: dict[str, list] = {name: [] for name, *_ in scenarios}
+    for (name, balls, runs, wk), p in zip(meta, probs):
+        p = 1.0 if runs >= req.target else (0.0 if wk >= 10 or (balls >= 120 and runs < req.target) else float(p))
+        out[name].append({"balls": int(balls), "over": round(balls / 6.0, 2), "score": int(runs), "wickets": int(wk), "p_chasing_win": round(p, 4)})
+    return {"scenarios": [{"name": n, "points": pts} for n, pts in out.items()], "required_rate": round(req_rate, 2), "current_rate": round(cur_rate, 2)}
 
 
 @app.post("/v1/predict/first-innings", response_model=FirstInningsResponse)
@@ -575,8 +623,20 @@ def model_card():
         "live": {k: lm.get(k) for k in ("accuracy", "roc_auc", "log_loss", "brier_score", "ece", "n_test_matches", "n_test_balls", "ci95", "baselines")},
         "stages": stages,
         "first_innings": {k: m["first_innings_score_model"].get(k) for k in ("rmse", "rmse_ci95", "r2", "baseline_name", "baseline_rmse")},
-        "nextball": {k: v for k, v in m.get("nextball_model", {}).items() if isinstance(v, (int, float, str))},
-        "player_aware_live": {"verdict": m.get("player_aware_live", {}).get("verdict")},
+        "pre_match": {
+            "win": {k: m.get("winprob_model", {}).get(k) for k in ("accuracy", "accuracy_ci95", "base_rate", "log_loss", "baseline_log_loss", "n_test")},
+            "score": {k: m.get("score_model", {}).get(k) for k in ("selected", "rmse", "rmse_ci95", "baseline_name", "baseline_rmse")},
+        },
+        "nextball": {
+            "test": {k: {"log_loss": v.get("log_loss"), "accuracy": v.get("accuracy")} for k, v in m.get("nextball_model", {}).get("test", {}).items()},
+            "paired_vs_phase": m.get("nextball_model", {}).get("paired_vs_phase"),
+            "n_test": m.get("nextball_model", {}).get("n_test"),
+        },
+        "player_aware_live": {
+            "verdict": m.get("player_aware_live", {}).get("verdict"),
+            "paired_vs_shipped": {k: v.get("paired_vs_shipped") for k, v in m.get("player_aware_live", {}).get("candidates", {}).items() if v.get("paired_vs_shipped")},
+        },
+        "meta": {k: m.get("meta", {}).get(k) for k in ("n_matches", "n_deliveries", "data_through", "first_season", "last_season")},
     }
 
 

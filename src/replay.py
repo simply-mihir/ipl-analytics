@@ -15,8 +15,15 @@ from .features import DEFAULT_GLOBAL_MEAN
 from .live_features import LIVE_FEATURE_COLS, compute_live_state_features
 
 
-def build_live_context_lookup(innings: pd.DataFrame) -> dict[str, dict | float]:
-    """Latest historical context averages for live serving and replay."""
+def build_live_context_lookup(
+    innings: pd.DataFrame, matches: pd.DataFrame | None = None, deliveries: pd.DataFrame | None = None,
+) -> dict[str, dict | float]:
+    """Latest historical context averages for live serving and replay.
+
+    When ``matches`` and ``deliveries`` are given, a ``causal`` table is added: for every historical match the
+    venue / team context using only matches played *before* it, exactly as the live model was trained.
+    Replays use it so they never see future averages and agree with the Player Impact leaderboard.
+    """
     inn = innings[innings["inning"].isin([1, 2])]
     global_mean = float(inn["innings_total"].mean()) if len(inn) else DEFAULT_GLOBAL_MEAN
     venue_avg = (
@@ -24,11 +31,18 @@ def build_live_context_lookup(innings: pd.DataFrame) -> dict[str, dict | float]:
     )
     batting_str = inn.groupby("batting_team")["innings_total"].mean().to_dict()
     bowling_str = inn.groupby("bowling_team")["innings_total"].mean().to_dict()
+    causal: dict[int, tuple[float, float, float]] = {}
+    if matches is not None and deliveries is not None:
+        from .live_features import _compute_point_in_time_context
+        pit = _compute_point_in_time_context(matches, deliveries)
+        for r in pit[pit["inning"] == 2].itertuples(index=False):
+            causal[int(r.match_id)] = (float(r.venue_avg), float(r.batting_team_strength), float(r.bowling_team_strength))
     return {
         "venue_avg": venue_avg,
         "chasing_strength": batting_str,
         "bowling_strength": bowling_str,
         "global_mean": global_mean,
+        "causal": causal,
     }
 
 
@@ -61,6 +75,9 @@ def replay_match(
     v_avg = float(context.get("venue_avg", {}).get(venue, g_mean))
     c_str = float(context.get("chasing_strength", {}).get(chasing_team, g_mean))
     b_str = float(context.get("bowling_strength", {}).get(bowling_team, g_mean))
+    causal = context.get("causal", {}).get(int(match_id))
+    if causal is not None:  # point-in-time context: only matches played before this one
+        v_avg, c_str, b_str = causal
 
     if "valid_ball" in inn2.columns:
         inn2["ball_no"] = inn2["valid_ball"].cumsum().astype(int).clip(upper=120)

@@ -193,7 +193,7 @@ abbr[data-tip]{position:relative;text-decoration:underline dotted rgba(255,255,2
 abbr[data-tip]::after{content:attr(data-tip);position:absolute;left:0;bottom:calc(100% + 8px);width:max-content;max-width:min(260px,70vw);padding:10px 12px;border-radius:12px;
   background:#fff;color:#0a1650;font:500 12px/1.45 'Inter',system-ui,sans-serif;letter-spacing:0;text-transform:none;white-space:normal;text-align:left;box-shadow:0 12px 30px rgba(0,0,0,.45);
   opacity:0;transform:translateY(4px);pointer-events:none;transition:opacity .15s,transform .15s;z-index:80}
-abbr[data-tip]:hover::after,abbr[data-tip]:focus::after{opacity:1;transform:none}
+abbr[data-tip]:hover::after,abbr[data-tip]:focus::after,abbr[data-tip].open::after{opacity:1;transform:none}
 .legend{display:flex;flex-direction:column;gap:24px}
 .lg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
 .lg-g h3{margin:0 0 10px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--l2)}
@@ -219,3 +219,5 @@ abbr[data-tip].r::after{left:auto;right:0}
 50%{box-shadow:0 0 0 9px transparent;background:color-mix(in srgb,var(--h1) 38%,transparent);border-color:var(--h1)}}
 @keyframes lgPing{0%,100%{transform:scale(1)}50%{transform:scale(1.35)}}
 @media(prefers-reduced-motion:reduce){.legend-tip,.legend-tip span{animation:none}}
+.chart-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12px;color:var(--t2)}
+.chart-legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}

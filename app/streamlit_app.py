@@ -498,8 +498,8 @@ except FileNotFoundError as e:
 
 
 @st.cache_data(show_spinner=False)
-def _context(_innings, n_rows: int):
-    return build_live_context_lookup(_innings)
+def _context(_innings, _matches, _deliveries, n_rows: int):
+    return build_live_context_lookup(_innings, _matches, _deliveries)
 
 
 @st.cache_data(show_spinner=False)
@@ -525,7 +525,7 @@ def _top_players(_deliveries, n_rows: int):
     return bats, bowls
 
 
-LIVE_CTX = _context(innings, len(innings))
+LIVE_CTX = _context(innings, matches, deliveries, len(innings))
 VENUE_AVG = LIVE_CTX["venue_avg"]
 CHASE_STR = LIVE_CTX["chasing_strength"]
 BOWL_STR = LIVE_CTX["bowling_strength"]
@@ -1104,7 +1104,7 @@ with tab_replay:
         else:
             r = rep_df.iloc[k - 1]
             score, wk, p_now, ev = int(r["cum_runs"]), int(r["cum_wkts"]), float(r["p_chase"]), str(r["event"])
-            ovs = f"{int(r['ball_no']) // 6}.{int(r['ball_no']) % 6}"
+            ovs = str(r["over_label"])
             delta = float(r["wpa"])
         p_bowl = 1.0 - p_now
         d_cls = "#10B981" if delta >= 0 else "#EF4444"
@@ -1173,7 +1173,7 @@ with tab_replay:
                     hovertemplate=f"<b>TOP TURNING POINT (Ov {tp_row['over_label']})</b><br>{tp_row['event']}<br>ΔWP: {tp_row['wpa']*100:+.1f} pp<extra></extra>",
                 ))
         fig_worm.add_trace(go.Scatter(
-            x=[(k / 6.0) if k else 0.0], y=[p_now * 100.0], mode="markers", name="Now", showlegend=False,
+            x=[float(rep_df.iloc[k - 1]["over_decimal"]) if k else 0.0], y=[p_now * 100.0], mode="markers", name="Now", showlegend=False,
             marker=dict(color="#F8FAFC", size=11, line=dict(color=chase_col, width=3)), hoverinfo="skip",
         ))
         fig_worm.update_xaxes(title="Overs Completed", range=[0, 20.2])
