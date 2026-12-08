@@ -1,11 +1,11 @@
 """Entry point for a Hugging Face *Gradio-SDK* Space (free accounts can't use CPU/Docker Spaces).
 
 The Space runs this file, so we serve the FastAPI app with uvicorn on the port Spaces routes
-traffic to (7860). Gradio itself is not used.
+traffic to (7860). The API lives at the root (``/docs``, ``/health``, ``/v1/...``).
 
-Free accounts only get ZeroGPU hardware, whose startup check requires at least one
-``@spaces.GPU`` function. ``_zerogpu_marker`` satisfies that check; it is never called, so no
-GPU time is ever requested.
+Free accounts only get ZeroGPU hardware, whose startup check wants a Gradio app with at least one
+``@spaces.GPU`` function. We mount a tiny placeholder Gradio page at ``/ui`` to satisfy it; its
+function is a no-op that never asks for GPU time in practice.
 """
 import os
 
@@ -13,12 +13,17 @@ import uvicorn
 
 from src.api import app
 
-try:  # `spaces` is pre-installed on ZeroGPU Spaces; absent locally
+try:  # `spaces` and `gradio` are pre-installed on Gradio-SDK Spaces; absent locally
+    import gradio as gr
     import spaces
 
     @spaces.GPU
-    def _zerogpu_marker() -> None:  # pragma: no cover
-        return None
+    def ping(text: str) -> str:
+        return f"IPL Analytics API is up. Open /docs for the API. ({text})"
+
+    demo = gr.Interface(ping, gr.Textbox(value="ok", label="Ping"), gr.Textbox(label="Status"),
+                        title="IPL Analytics API", description="The API docs are at /docs.")
+    app = gr.mount_gradio_app(app, demo, path="/ui")
 except ImportError:
     pass
 
