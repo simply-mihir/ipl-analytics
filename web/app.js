@@ -453,6 +453,7 @@
       phaseEra = b.dataset.era; document.querySelectorAll("#ph-era button").forEach((x) => x.classList.toggle("on", x === b)); renderPhases();
     }));
     document.querySelectorAll(".heat").forEach((h2) => { h2.innerHTML = Array.from({ length: 48 }, (_, i) => `<i style="--o:${[.12,.25,.45,.7,.9][(i * 7 + Math.floor(i / 8) * 3) % 5]}"></i>`).join(""); });
+    document.querySelectorAll("[data-legend]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); $("legend").scrollIntoView({ behavior: "smooth", block: "start" }); }));
     $("share").addEventListener("click", async () => {
       const b = $("share"), url = shareUrl();
       try { await navigator.clipboard.writeText(url); b.textContent = "Link copied"; } catch (_) { b.textContent = "Copy the address bar"; try { history.replaceState(null, "", url); } catch (__) {} }
