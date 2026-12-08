@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Syntax-check the JavaScript
         run: node --check web/app.js
+      - name: Cache-bust CSS/JS (Pages caches files for 10 minutes, so a stale stylesheet can meet a new page)
+        run: sed -i "s#style.css\"#style.css?v=${GITHUB_SHA::7}\"#; s#app.js\"#app.js?v=${GITHUB_SHA::7}\"#" web/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
