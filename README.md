@@ -64,15 +64,17 @@ CIs are match-clustered bootstrap intervals. The full story, including what did 
 | Data | Loads models in-process | Calls the hosted FastAPI service over HTTPS (CORS enabled) |
 | Hosting | Streamlit Cloud | GitHub Pages, deployed by `deploy-web.yml` |
 
-The web app handles the free API host's cold start (it polls `/health` and shows a "waking up" status), cancels stale requests while you drag sliders, and works at phone width. Run it locally with `make web` and open http://localhost:8700 (add `?api=http://localhost:8000` to use a local API).
+The web app is themed to the IPL team you pick (the whole page re-colours), spells out cricket and statistics terms with a built-in legend (hover or tap any underlined term), and its **Share report** button copies a link to the exact view: tab, team, match situation and the selections on the Replay, Matchups, Pre-Match, Player Impact and Phases tabs. Headline numbers (match counts, hold-out sizes, model metrics) are read from `/v1/model-card`, so they stay current after the weekly retrain. It handles the free API host's cold start (it polls `/health` and shows a "waking up" status), cancels stale requests while you drag sliders, and works at phone width. Run it locally with `make web` and open http://localhost:8700 (add `?api=http://localhost:8000` to use a local API).
 
 ## Features
 
-- **Live tab:** pick a chase situation (or a one-click scenario) and get win probability, exact grouped Shapley drivers, and a what-if panel for the next ball and next over.
+- **Live tab:** pick a chase situation (or a one-click scenario) and get win probability, exact grouped Shapley drivers, a what-if panel for the next ball and next over, and a chart of win probability over the remaining overs under three scoring paths (required rate, current rate, current rate losing a wicket every two overs; illustrative, not forecasts). Finished chases show the result (won by N wickets, lost by N runs, tie).
 - **Next Ball tab:** probabilities of dot / 1 / 2 / 3+ / four / six / wicket for the next delivery, optionally for a chosen batter and bowler, plus 2,000 simulated next overs (expected runs, wicket chance, 15+ runs).
 - **Player Impact tab:** batter and bowler leaderboards by win probability added (WPA) over every chase, filterable by season and held-out era, with a volume-vs-rate scatter and season-by-season career view.
 - **Phases tab:** powerplay / middle / death scoring by era, over-by-over shape, a team-by-phase heatmap, and where the 2023 drift came from (death overs barely moved).
-- **Replay tab:** scrub or auto-play any historical chase; every delivery gets a win-probability delta, with top turning points and WPA leaderboards for batters and bowlers. Demo matches are the most dramatic *held-out* chases, ranked at training time.
+- **Replay tab:** scrub or auto-play any historical chase; every delivery gets a win-probability delta, with top turning points and WPA leaderboards for batters and bowlers. Demo matches are the most dramatic *held-out* chases, ranked at training time. Replays use point-in-time context (only matches played before the one being replayed), the same as the live model was trained on.
+- **Matchups tab:** franchise head-to-head with the venue's first-innings scoring profile, and any batter-vs-bowler record with a phase breakdown.
+- **Pre-Match tab:** the league-par first-innings benchmark (the same for every team and venue, because no learned model beat it), the venue's historical average, head-to-head record, and a weak win-probability prior.
 - **Model Card tab:** model vs baselines with CIs, reliability curve, accuracy by chase stage, the PSI/KS drift audit, and data provenance.
 - **Monitoring log:** a scheduled job appends a drift snapshot to [`reports/drift_history.csv`](reports/drift_history.csv) after every data sync; the Model Card tab shows it.
 - **FastAPI service:** `/v1/predict/next-ball`, `/v1/players/impact`, `/v1/analytics/phases`, `/v1/analytics/h2h`, `/v1/analytics/matchup`, `/v1/matches` (+ `/demo`, `/{id}/replay`), `/v1/model-card` (these power every tab of the web app) plus the live (and `/v1/predict/live/projection`, the what-if win-probability paths on the Live tab), first-innings and pre-match endpoints; typed responses, unknown teams/venues rejected with HTTP 422 plus the valid names, `GET /v1/metadata`, latency header on every response.
@@ -147,7 +149,7 @@ git clone https://github.com/simply-mihir/ipl-analytics.git && cd ipl-analytics
 make install            # pip install -e ".[dev]"
 make demo               # dashboard at :8501
 make api                # API at :8000/docs
-make test               # lint-free, 33+ tests
+make test               # lint-free, 37+ tests
 make train              # retrain everything (about 90 s)
 make sync               # pull latest Cricsheet data and retrain
 make smoke              # smoke-test the hosted API
@@ -162,7 +164,7 @@ src/            data_loader · features · live_features · models · replay · 
                 players (causal ratings, WPA) · nextball · phases · experiments · dashboard_tabs
 app/            streamlit_app.py (8-tab dashboard; tab renderers in src/dashboard_tabs.py)
 tests/          leakage, split hygiene, calibration, API, dashboard smoke
-web/            static web app (index.html, style.css, app.js) calling the API
+web/            static web app, all 8 tabs (index.html, style.css, app.js), calling the API
 scripts/        sync_cricsheet · benchmark_api · smoke_test_api · drift_snapshot · make_synthetic_data
 docs/           MODEL_CARD.md · DECISIONS.md · DEMO_SCRIPT.md
 notebooks/      01–06 EDA → hypothesis tests → modelling → live model (re-executed against current models)
