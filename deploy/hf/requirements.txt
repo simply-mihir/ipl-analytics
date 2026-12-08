@@ -1,0 +1,10 @@
+# API-only runtime. scikit-learn is pinned to the version the model pickles were trained with
+# (recorded in models/metrics.joblib -> meta.sklearn_version).
+fastapi>=0.110
+uvicorn>=0.27
+pandas==2.3.3
+numpy==2.4.6
+scipy==1.17.1
+pyarrow==24.0.0
+scikit-learn==1.9.0
+joblib>=1.3
