@@ -1018,12 +1018,18 @@ with tab_replay:
     ])
     st.markdown(f'<div class="grid-3">{spot_html}</div>', unsafe_allow_html=True)
 
+    # The toggle lives outside the fragment so that flipping it triggers a full rerun, which
+    # re-creates the fragment with (or without) a run_every timer.
+    st.toggle("Auto-play the replay (restarts from ball 0 if at the end)", key="rep_play")
     playing = bool(st.session_state.get("rep_play", False))
 
     def _scrubber():
         finished_now = False
         if st.session_state.get("rep_play"):
-            nxt = int(st.session_state.get("rep_ball", 0)) + 3
+            cur = int(st.session_state.get("rep_ball_slider", n_balls))
+            if cur >= n_balls:  # pressing play at the end restarts the replay
+                cur = 0
+            nxt = cur + 3
             finished = nxt >= n_balls
             st.session_state["rep_ball_slider"] = min(nxt, n_balls)
             if finished:
@@ -1032,9 +1038,7 @@ with tab_replay:
         elif "rep_ball_slider" not in st.session_state:
             st.session_state["rep_ball_slider"] = n_balls
 
-        ctl1, ctl2 = st.columns([0.22, 0.78], gap="medium")
-        ctl1.toggle("Auto-play", key="rep_play")
-        k = ctl2.slider("Ball of the chase", 0, n_balls, key="rep_ball_slider")
+        k = st.slider("Ball of the chase", 0, n_balls, key="rep_ball_slider")
         st.session_state["rep_ball"] = k
         if finished_now:
             st.rerun()
