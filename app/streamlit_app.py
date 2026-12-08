@@ -499,7 +499,12 @@ except FileNotFoundError as e:
 
 @st.cache_data(show_spinner=False)
 def _context(_innings, _matches, _deliveries, n_rows: int):
-    return build_live_context_lookup(_innings, _matches, _deliveries)
+    try:
+        return build_live_context_lookup(_innings, _matches, _deliveries)
+    except TypeError:
+        # A hot-reloaded Streamlit process can still hold the previous `src.replay` module (one-argument version)
+        # until the app is rebooted; fall back so the dashboard keeps working instead of crashing.
+        return build_live_context_lookup(_innings)
 
 
 @st.cache_data(show_spinner=False)
