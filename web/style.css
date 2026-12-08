@@ -12,7 +12,7 @@ body{margin:0;font:15px/1.5 'Inter',system-ui,-apple-system,"Segoe UI",Roboto,sa
 a{color:var(--l2);text-decoration:none} a:hover{color:#fff}
 button{font-family:inherit;cursor:pointer}
 [hidden]{display:none!important}
-.page{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:24px 32px 64px;display:flex;flex-direction:column;gap:28px}
+.page{overflow-x:clip;position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:24px 32px 64px;display:flex;flex-direction:column;gap:28px}
 main{display:flex;flex-direction:column}
 .tab{display:flex;flex-direction:column;gap:20px}
 
@@ -200,3 +200,11 @@ abbr[data-tip]:hover::after,abbr[data-tip]:focus::after{opacity:1;transform:none
 .lg dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:10px 16px;font-size:14px;line-height:1.5}
 .lg dt{font-weight:700;color:#fff}.lg dd{margin:0;color:var(--t2)}
 @media(max-width:560px){.lg dl{grid-template-columns:1fr;gap:2px}.lg dd{margin-bottom:10px}}
+
+abbr[data-tip].r::after{left:auto;right:0}
+
+@media(max-width:640px){
+  .tabs{flex-wrap:nowrap;overflow-x:auto;border-radius:99px;width:100%;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{white-space:nowrap;flex:none;padding:10px 16px}
+}

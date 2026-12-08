@@ -362,6 +362,8 @@
     });
   }
   function buildLegend() {
+    const side = (e) => { const t = e.target.closest && e.target.closest("abbr[data-tip]"); if (t) t.classList.toggle("r", t.getBoundingClientRect().left > window.innerWidth / 2); };
+    document.addEventListener("mouseover", side); document.addEventListener("focusin", side);
     $("legend-grid").innerHTML = GLOSSARY.map(([group, items]) => `<div class="lg-g"><h3>${esc(group)}</h3><dl>` + items.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("") + `</dl></div>`).join("");
     let pend = null;
     const run = () => { pend = null; mo.disconnect(); annotate(document.querySelector(".page")); mo.observe(document.querySelector("main"), { childList: true, subtree: true, characterData: true }); };
@@ -392,6 +394,7 @@
   function showTab(id) {
     document.querySelectorAll("[data-tab]").forEach((p) => { p.hidden = p.dataset.tab !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => { const on = b.dataset.go === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    const onBtn = document.querySelector("#tabs button.on"); if (onBtn && onBtn.scrollIntoView) onBtn.scrollIntoView({ inline: "center", block: "nearest" });
     document.querySelectorAll("[data-tab]:not([hidden]) .rv").forEach(observe);
     if (id === "phases") loadPhases();
     if (id === "replay") initReplay();
