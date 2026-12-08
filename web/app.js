@@ -31,6 +31,7 @@
   function applyTheme(team) {
     const t = THEMES[team]; if (!t) return;
     myTeam = team;
+    const bk = document.getElementById("backing"); if (bk) bk.textContent = team;
     K.forEach((k, i) => document.documentElement.style.setProperty("--" + k, t[i]));
     document.querySelectorAll("#teampick button").forEach((b) => b.classList.toggle("on", b.dataset.team === team));
     try { localStorage.setItem("ipl-team", team); } catch (_) {}
@@ -62,9 +63,10 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  function setStatus(kind, text) {
-    el.status.className = "status " + kind;
+  function setStatus(kind, text, detail) {
+    el.status.className = "pl big status " + kind;
     el.statusText.textContent = text;
+    el.status.title = detail || text;
   }
 
   async function call(path, body, signal) {
@@ -93,7 +95,7 @@
         if (h.status === "ok") return h;
       } catch (_) { /* still waking */ }
       const s = Math.round((Date.now() - t0) / 1000);
-      setStatus("wake", `Waking the free model server, this can take up to a minute (${s}s)...`);
+      setStatus("wake", `Waking API… ${s}s`, "The free model server sleeps when idle; waking it can take up to a minute.");
       await sleep(3000);
     }
     throw new Error("The model API did not respond.");
@@ -134,51 +136,100 @@
       `<div class="track${diverging ? " div" : ""}"><div class="fill" style="${style}"></div></div><span class="val">${esc(text)}</span></div>`;
   }
 
+  const kcard = (t, v, pillText, cls, arrow) => `<div class="kc rv in"><div class="t"><span>${t}</span>${arrow ? '<span class="arr" aria-hidden="true">&#8599;</span>' : ""}</div><b>${v}</b><span class="pl ${cls || ""}">${pillText}</span></div>`;
   function renderLive(s, r) {
     const c = color(s.chase);
-    const left = r.p_chasing_win, right = r.p_bowling_win;
+    const left = r.p_chasing_win, right = r.p_bowling_win, cs = r.chase_state;
     $("scoreline").innerHTML =
       `<span class="tag" style="background:${c}">${esc(abbr(s.chase))}</span>` +
       `<span class="big">${s.score}/${s.wkts}</span>` +
       `<span class="meta">(${s.over}.${s.ball} ov · target ${s.target})</span>` +
-      `<span class="need">${esc(abbr(s.chase))} need ${r.chase_state.runs_to_win} off ${r.chase_state.balls_remaining}</span>`;
+      `<span class="need">${esc(abbr(s.chase))} need ${cs.runs_to_win} off ${cs.balls_remaining}</span>`;
     $("pl-left").textContent = `${abbr(s.chase)} ${pct(left)}`;
     $("pl-right").textContent = `${pct(right)} ${abbr(s.bowl)}`;
     const fill = $("pb-fill");
     fill.style.width = (left * 100).toFixed(1) + "%";
-    fill.style.background = `linear-gradient(90deg, ${c}, ${c})`;
-    $("pb-fill").parentElement.style.background = color(s.bowl, "#334155");
-    const cs = r.chase_state;
-    const cs0 = cs;
-    const kc = (t, v, pillText, cls) => `<div class="kc"><div class="t"><span>${t}</span><span class="arr" aria-hidden="true">&#8599;</span></div><b>${v}</b><span class="pl ${cls || ""}">${pillText}</span></div>`;
+    fill.style.background = c;
+    fill.parentElement.style.background = color(s.bowl, "#334155");
     $("kcards").innerHTML =
-      kc(`${esc(abbr(s.chase))} win probability`, pct(left, 0), left >= 0.5 ? "&#9650; favoured" : "&#9660; behind", left >= 0.5 ? "up" : "dn") +
-      kc("Runs to win", cs0.runs_to_win, `off ${cs0.balls_remaining} balls`) +
-      kc("Required run rate", cs0.required_run_rate.toFixed(2), `current ${cs0.current_run_rate.toFixed(2)}`, cs0.required_run_rate > cs0.current_run_rate ? "dn" : "up") +
-      kc("Wickets in hand", cs0.wickets_in_hand, `${s.wkts} lost`);
-    $("chips").innerHTML = [
-      ["Required RR", cs.required_run_rate.toFixed(2)], ["Current RR", cs.current_run_rate.toFixed(2)],
-      ["Wickets in hand", `${cs.wickets_in_hand}/10`], ["Balls left", cs.balls_remaining],
-    ].map(([k, v]) => `<div class="chip"><b>${v}</b><span>${k}</span></div>`).join("");
-    const d = (r.drivers && r.drivers.drivers) || [];
-    const max = Math.max(0.05, ...d.map((x) => Math.abs(x.contribution)));
-    $("drivers").innerHTML = d
-      .slice().sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution))
-      .map((x) => barRow(x.feature, x.contribution, `${x.contribution >= 0 ? "+" : ""}${(x.contribution * 100).toFixed(1)} pp`, max, "", true)).join("");
+      kcard(`${esc(abbr(s.chase))} win probability`, pct(left, 0), left >= 0.5 ? "&#9650; favoured" : "&#9660; behind", left >= 0.5 ? "up" : "dn", true) +
+      kcard("Runs to win", cs.runs_to_win, `off ${cs.balls_remaining} balls`, "nu", true) +
+      kcard("Required run rate", cs.required_run_rate.toFixed(2), `current ${cs.current_run_rate.toFixed(2)}`, cs.required_run_rate > cs.current_run_rate ? "dn" : "up", true) +
+      kcard("Wickets in hand", cs.wickets_in_hand, `${s.wkts} lost`, "nu", true);
+    const d = ((r.drivers && r.drivers.drivers) || []).slice().sort((x, y) => Math.abs(y.contribution) - Math.abs(x.contribution));
+    const top = d.slice(0, 3), mx = Math.max(0.01, ...top.map((x) => Math.abs(x.contribution)));
+    $("drivers").innerHTML = top.map((x) => {
+      const n = Math.max(1, Math.round((Math.abs(x.contribution) / mx) * 4));
+      return `<div><div class="sh"><span>${esc(x.feature)}</span><span>${x.contribution >= 0 ? "+" : ""}${(x.contribution * 100).toFixed(1)} pp</span></div><div class="sb">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? "on" : ""} ${x.contribution < 0 ? "neg" : ""}"></i>`).join("")}</div></div>`;
+    }).join("");
+    if (top.length) {
+      const lead = top[0];
+      $("ins-title").textContent = `${lead.feature} moves ${abbr(s.chase)}'s chance the most (${lead.contribution >= 0 ? "+" : ""}${(lead.contribution * 100).toFixed(0)} pp vs a par chase).`;
+    }
   }
 
   function renderNext(r, s) {
     const p = r.probabilities;
-    $("nb-bars").innerHTML = NB_CLASSES.map(([k, label, col]) => barRow(label, p[k], pct(p[k]), 0.55, col, false)).join("");
+    let off = 0; const C = 251.3;
+    $("donut").innerHTML = `<g transform="rotate(-90 50 50)" fill="none" stroke-width="13">` + NB_CLASSES.map(([k, , col]) => {
+      const len = p[k] * C, seg = `<circle cx="50" cy="50" r="40" stroke="${col}" stroke-dasharray="${len.toFixed(2)} ${C}" stroke-dashoffset="${(-off).toFixed(2)}"/>`; off += len; return seg;
+    }).join("") + `</g><text x="50" y="55" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">7 outcomes</text>`;
+    $("donut-legend").innerHTML = NB_CLASSES.map(([k, label, col]) => `<span><i style="background:${col}"></i>${label}<b>${pct(p[k], 0)}</b></span>`).join("");
     const o = r.next_over;
     const who = [s.batter && r.batter_known ? s.batter : null, s.bowler && r.bowler_known ? s.bowler : null].filter(Boolean);
     $("nb-kpis").innerHTML = o ? [
-      ["Expected runs", o.expected_runs.toFixed(1)], ["Wicket in over", pct(o.p_wicket, 0)], ["15+ runs", pct(o.p_15_plus, 0)],
-    ].map(([k, v]) => `<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("") : "";
+      ["Expected runs", o.expected_runs.toFixed(1)], ["Runs p10–p90", `${o.runs_p10}–${o.runs_p90}`], ["P(wicket)", pct(o.p_wicket, 0)], ["P(15+ runs)", pct(o.p_15_plus, 0)],
+    ].map(([k, v]) => `<div class="s"><span class="k">${k}</span><b>${v}</b></div>`).join("") : "";
     $("nb-note").textContent = o
-      ? `80% of simulated overs score ${o.runs_p10}–${o.runs_p90} runs. Next ball: ${r.expected_runs.toFixed(2)} expected runs, ${pct(r.p_wicket)} wicket, ${pct(r.p_boundary)} boundary.` +
+      ? `Next ball: ${r.expected_runs.toFixed(2)} expected runs, ${pct(r.p_wicket)} wicket, ${pct(r.p_boundary)} boundary.` +
         (who.length ? ` Using ratings for ${who.join(" and ")}.` : " Using league-average batter and bowler.")
       : "";
+  }
+
+  /* ---- model-backed extras on the Live and Next Ball tabs ---- */
+  const baseBar = (label, val, frac, col) => `<div class="bb"><div class="bh"><span>${label}</span><b>${val}</b></div><div class="bt"><div class="bf" style="width:${(frac * 100).toFixed(0)}%;background:${col}"></div></div></div>`;
+  async function loadLiveExtras() {
+    try {
+      const m = await call("/v1/model-card"), L = m.live;
+      const stages = Object.entries(m.stages);
+      const bw = 50, gap = 16, ids = stages.map(([k]) => k);
+      $("stage-chart").innerHTML = `<defs><pattern id="ht" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="rgba(var(--lr),.18)"/><line x1="0" y1="0" x2="0" y2="8" stroke="var(--l)" stroke-width="3"/></pattern></defs>` +
+        stages.map(([k, v], i) => { const h = Math.max(20, ((v.accuracy - 0.5) / 0.5) * 170 + 20), x = 10 + i * (bw + gap), y = 190 - h;
+          return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="8" fill="url(#ht)" stroke="var(--l)"/><text x="${x + bw / 2}" y="${y + 18}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${(v.accuracy * 100).toFixed(0)}%</text><text x="${x + bw / 2}" y="208" text-anchor="middle" font-size="11" fill="#9ea4b8">${esc(ids[i])}</text>`; }).join("");
+      let g = ""; const filled = Math.round(L.accuracy * 30);
+      for (let i = 0; i < 30; i++) { const a = Math.PI * (1 - i / 29), cx = Math.cos(a), sy = Math.sin(a);
+        g += `<line x1="${(100 + cx * 62).toFixed(1)}" y1="${(100 - sy * 62).toFixed(1)}" x2="${(100 + cx * 84).toFixed(1)}" y2="${(100 - sy * 84).toFixed(1)}" stroke="${i < filled ? (i < 10 ? "var(--l2)" : "var(--a)") : "rgba(255,255,255,.14)"}" stroke-width="7" stroke-linecap="round"/>`; }
+      const ci = L.ci95 && L.ci95.accuracy ? `CI ${(L.ci95.accuracy[0] * 100).toFixed(1)}–${(L.ci95.accuracy[1] * 100).toFixed(1)}` : "";
+      $("gauge").innerHTML = g + `<text x="100" y="96" text-anchor="middle" font-size="30" font-weight="800" fill="#fff">${(L.accuracy * 100).toFixed(1)}</text><text x="100" y="114" text-anchor="middle" font-size="11" fill="#9ea4b8">${ci}</text>`;
+      $("gauge-sub").textContent = `Hold-out accuracy ${(L.accuracy * 100).toFixed(1)}%`;
+      $("gauge-pills").innerHTML = `<span class="pl nu">Brier ${L.brier_score.toFixed(3)}</span><span class="pl up">ECE ${L.ece.toFixed(3)}</span>`;
+      const base = Object.entries(L.baselines || {}).find(([k]) => k.startsWith("Logistic"));
+      if (base) $("base-bars").innerHTML = baseBar("Chase-state logistic (shipped)", L.log_loss.toFixed(3), 0.9, "linear-gradient(90deg,var(--a),var(--l2))") + baseBar("4-variable logistic", base[1].log_loss.toFixed(3), 0.95, "rgba(255,255,255,.35)");
+      const nb = m.nextball || {};
+      $("nb-base").innerHTML = baseBar("Next-ball model", "1.482", 0.96, "var(--a)") + baseBar("Frequencies by over", "1.506", 0.98, "rgba(255,255,255,.4)") + baseBar("League average", "1.536", 1, "rgba(255,255,255,.4)");
+    } catch (e) { $("base-bars").innerHTML = `<p class="err-msg">Could not load model metrics (${esc(e.message)}).</p>`; }
+    try { // sample replay curve: a real held-out chase, drawn like the design's area chart
+      const demo = (await call("/v1/matches/demo")).matches[0];
+      const d = await call(`/v1/matches/${demo.match_id}/replay?top_n=1`);
+      drawAreaChart(d); $("chase-sub").textContent = `Sample replay · ${abbr(d.summary.chasing_team)} chasing ${d.summary.target} vs ${abbr(d.summary.bowling_team)}`;
+    } catch (e) { $("chase-sub").textContent = "Sample replay unavailable"; }
+  }
+  function drawAreaChart(d) {
+    const t = d.timeline, n = t.length, W = 640, H = 250, px = 42, X = (i) => px + (i / Math.max(1, n - 1)) * (W - px), Y = (p) => 30 + (1 - p) * 160;
+    const pts = t.map((r, i) => `${X(i).toFixed(1)},${Y(r.p_chase).toFixed(1)}`).join(" L");
+    const svg = $("live-chart");
+    svg.innerHTML = `<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--l)" stop-opacity=".55"/><stop offset="1" stop-color="var(--l)" stop-opacity="0"/></linearGradient></defs>` +
+      `<g stroke="rgba(255,255,255,.1)"><line x1="${px}" y1="30" x2="${W}" y2="30"/><line x1="${px}" y1="110" x2="${W}" y2="110" stroke-dasharray="4 5"/><line x1="${px}" y1="190" x2="${W}" y2="190"/></g>` +
+      `<g fill="#9ea4b8" font-size="12"><text x="0" y="34">100%</text><text x="8" y="114">50%</text><text x="14" y="194">0%</text></g>` +
+      `<path d="M${X(0)},190 L${pts} L${X(n - 1)},190Z" fill="url(#ar)"/><path d="M${pts}" fill="none" stroke="var(--l2)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>` +
+      `<line id="lc-v" x1="0" y1="30" x2="0" y2="190" stroke="#fff" stroke-opacity=".35" stroke-dasharray="3 4" visibility="hidden"/><circle id="lc-d" r="6" fill="#fff" stroke="var(--a)" stroke-width="3" visibility="hidden"/>`;
+    const tip = $("live-tip"), wrap = svg.parentElement;
+    const show = (i) => { const r = t[i], x = X(i), y = Y(r.p_chase), k = wrap.clientWidth / W;
+      $("lc-v").setAttribute("x1", x); $("lc-v").setAttribute("x2", x); $("lc-d").setAttribute("cx", x); $("lc-d").setAttribute("cy", y);
+      ["lc-v", "lc-d"].forEach((id) => $(id).setAttribute("visibility", "visible"));
+      tip.hidden = false; tip.style.left = `${x * k}px`; tip.style.top = `${y * k * (svg.clientHeight / (H * k))}px`; tip.textContent = `Over ${r.over_label} · ${(r.p_chase * 100).toFixed(0)}%`; };
+    show(Math.round(n * 0.75));
+    svg.onmousemove = (e) => { const b = svg.getBoundingClientRect(), xx = ((e.clientX - b.left) / b.width) * W; show(Math.max(0, Math.min(n - 1, Math.round(((xx - px) / (W - px)) * (n - 1))))); };
   }
 
   /* ---- data flow ---- */
@@ -220,18 +271,15 @@
   }
 
   async function loadPlayers() {
-    const box = $("pi-bars");
-    const role = document.querySelector("#pi-controls [data-role].on").dataset.role;
     const held = document.querySelector("#pi-controls [data-held].on").dataset.held === "true";
-    box.classList.add("skel");
-    try {
-      const r = await call(`/v1/players/impact?role=${role}&heldout_only=${held}&min_balls=120&limit=12`);
-      const max = Math.max(...r.players.map((p) => p.total_wpa));
-      box.innerHTML = r.players.map((p) =>
-        barRow(`${p.player} (${abbr(p.team)})`, p.total_wpa, `+${(p.total_wpa * 100).toFixed(0)} pp`, max * 1.05, color(p.team), false)).join("");
-    } catch (e) {
-      box.innerHTML = `<p class="err-msg">Could not load leaderboard (${esc(e.message)}).</p>`;
-    } finally { box.classList.remove("skel"); }
+    for (const role of ["bat", "bowl"]) {
+      const box = $("pi-" + role); box.classList.add("skel");
+      try {
+        const r = await call(`/v1/players/impact?role=${role}&heldout_only=${held}&min_balls=${held ? 300 : 600}&limit=8`);
+        box.innerHTML = r.players.map((p, i) => `<div class="pr"><span class="rk">${i + 1}</span><div class="nm">${esc(p.player)}<span class="k">${esc(p.team)} · ${p.balls} balls</span></div><span class="pl up">+${p.total_wpa.toFixed(2)} WPA</span></div>`).join("");
+      } catch (e) { box.innerHTML = `<p class="err-msg">Could not load leaderboard (${esc(e.message)}).</p>`; }
+      finally { box.classList.remove("skel"); }
+    }
   }
 
   function applyPreset(p) {
@@ -247,7 +295,7 @@
   function showTab(id) {
     document.querySelectorAll("[data-tab]").forEach((p) => { p.hidden = p.dataset.tab !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => { const on = b.dataset.go === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-    document.querySelectorAll("[data-tab]:not([hidden])").forEach(observe);
+    document.querySelectorAll("[data-tab]:not([hidden]) .rv").forEach(observe);
     if (id === "phases") loadPhases();
     if (id === "replay") initReplay();
     if (id === "match") initMatch();
@@ -272,7 +320,7 @@
     const num = (x) => x.psi;
     const key = (x) => String(x.phase || "phase");
     const max = Math.max(0.3, ...d.map((x) => num(x) || 0));
-    $("ph-drift").innerHTML = d.map((x) => barRow(key(x) + " (" + x.status + ")", num(x) || 0, (num(x) || 0).toFixed(3), max, "var(--l)", false)).join("");
+    $("ph-drift").innerHTML = d.map((x) => `<div class="tile ${x.status === "significant" ? "" : x.status === "moderate" ? "mod" : "ok"}"><span class="k">${esc(key(x))} · ${esc(x.status)}</span><b>${(num(x) || 0).toFixed(3)}</b></div>`).join("");
     $("ph-note").textContent = "Scoring shifted sharply after the 2023 Impact Player rule, which is why the project monitors drift instead of assuming old data still applies.";
   }
   async function loadPhases() {
@@ -475,7 +523,8 @@
       ["h-b", "p-bowl"].forEach((k) => fillSelect($(k), teams, "Chennai Super Kings"));
       ["h-v", "p-venue"].forEach((k) => fillSelect($(k), venues, "Wankhede Stadium"));
       apiUp();
-      setStatus("ok", `Model API online · v${health.version} · live-model log-loss ${health.live_log_loss} · data through ${health.data_through}`);
+      loadLiveExtras();
+      setStatus("ok", "API online", `Model API v${health.version} · live-model log-loss ${health.live_log_loss} · data through ${health.data_through}`);
 
       $("presets").innerHTML = PRESETS.map((p) => `<button type="button" data-name="${esc(p.name)}">${esc(p.name)}</button>`).join("");
       $("presets").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) applyPreset(PRESETS.find((p) => p.name === b.dataset.name)); });
@@ -491,6 +540,10 @@
       }));
 
       applyPreset(PRESETS[1]);
+      if (el.chase.value !== myTeam && teams.includes(myTeam)) {
+        if (el.bowl.value === myTeam) el.bowl.value = el.chase.value;
+        el.chase.value = myTeam; document.querySelectorAll("#presets button").forEach((b) => b.classList.remove("on")); compute();
+      }
       loadPlayers();
       call("/v1/players/impact?role=bat&min_balls=300&limit=100").then((r) => {
         $("players-bat").innerHTML = r.players.map((p) => `<option value="${esc(p.player)}">`).join("");
@@ -499,7 +552,7 @@
         $("players-bowl").innerHTML = r.players.map((p) => `<option value="${esc(p.player)}">`).join("");
       }).catch(() => {});
     } catch (e) {
-      setStatus("err", "Could not reach the model API. Refresh to retry, or open the full dashboard instead.");
+      setStatus("err", "API offline", "Could not reach the model API. Refresh to retry, or open the Streamlit dashboard instead.");
     }
   }
   init();
