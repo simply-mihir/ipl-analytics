@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/simply-mihir/ipl-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/simply-mihir/ipl-analytics/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
+[![Web app](https://img.shields.io/badge/Web%20app-GitHub%20Pages-0ea5e9.svg)](https://simply-mihir.github.io/ipl-analytics/)
 [![Live Dashboard](https://img.shields.io/badge/Streamlit-Live%20Demo-FF4B4B.svg)](https://ipl-analytics-20.streamlit.app/)
 [![API smoke test](https://github.com/simply-mihir/ipl-analytics/actions/workflows/api-smoke-test.yml/badge.svg)](https://github.com/simply-mihir/ipl-analytics/actions/workflows/api-smoke-test.yml)
 [![Live API](https://img.shields.io/badge/API-Hugging%20Face-FFD21E.svg)](https://simply-mihir-ipl-analytics-api.hf.space/docs)
@@ -11,7 +12,7 @@
 
 ![Dashboard demo: live chase, then a ball-by-ball replay of KKR v GT 2023](reports/figures/demo_dashboard.gif)
 
-**Try it:** [Live dashboard](https://ipl-analytics-20.streamlit.app/) · [Live API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take about a minute to wake) · [Demo video (under 3 min, captioned)](docs/demo_walkthrough.mp4) · [narration script](docs/DEMO_SCRIPT.md) · [Model card](docs/MODEL_CARD.md)
+**Try it:** [Web app](https://simply-mihir.github.io/ipl-analytics/) (lightweight frontend on the API) · [Live dashboard](https://ipl-analytics-20.streamlit.app/) · [Live API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take about a minute to wake) · [Demo video (under 3 min, captioned)](docs/demo_walkthrough.mp4) · [narration script](docs/DEMO_SCRIPT.md) · [Model card](docs/MODEL_CARD.md)
 
 ### Try the API in one line
 
@@ -53,6 +54,17 @@ CIs are match-clustered bootstrap intervals. The full story, including what did 
 | ![Next ball tab](reports/figures/dashboard_next_ball.png) | ![Player impact tab](reports/figures/dashboard_player_impact.png) |
 | **Phase analytics** | **Model card** (with the negative result) |
 | ![Phases tab](reports/figures/dashboard_phases.png) | ![Model card tab](reports/figures/dashboard_model_card.png) |
+
+## Two front ends, one API
+
+| | Streamlit dashboard | Web app (`web/`) |
+|---|---|---|
+| Purpose | Deep analysis: 8 tabs, replay, player impact, phases, model card | Fast, shareable demo: live chase, next ball, player impact |
+| Stack | Python, Streamlit, Plotly | Plain HTML, CSS and JavaScript, no build step |
+| Data | Loads models in-process | Calls the hosted FastAPI service over HTTPS (CORS enabled) |
+| Hosting | Streamlit Cloud | GitHub Pages, deployed by `deploy-web.yml` |
+
+The web app handles the free API host's cold start (it polls `/health` and shows a "waking up" status), cancels stale requests while you drag sliders, and works at phone width. Run it locally with `make web` and open http://localhost:8700 (add `?api=http://localhost:8000` to use a local API).
 
 ## Features
 
@@ -98,6 +110,7 @@ Training, the API, the dashboard and the replay engine all call the same feature
 | [`api-smoke-test.yml`](.github/workflows/api-smoke-test.yml) | nightly | wakes the hosted Space, checks `/health`, a live prediction, a 422 case and the drift endpoint; a failure emails the owner |
 | [`sync-data.yml`](.github/workflows/sync-data.yml) | weekly (Mondays) | pulls new Cricsheet matches, retrains, runs tests, appends a drift snapshot, commits |
 | [`deploy-hf-space.yml`](.github/workflows/deploy-hf-space.yml) | pushes touching code/models | redeploys the API to Hugging Face |
+| [`deploy-web.yml`](.github/workflows/deploy-web.yml) | pushes touching `web/` | syntax-checks and publishes the web app to GitHub Pages |
 
 ### API latency (`python scripts/benchmark_api.py --n 100`, local, sequential)
 
@@ -149,6 +162,7 @@ src/            data_loader · features · live_features · models · replay · 
                 players (causal ratings, WPA) · nextball · phases · experiments · dashboard_tabs
 app/            streamlit_app.py (8-tab dashboard; tab renderers in src/dashboard_tabs.py)
 tests/          leakage, split hygiene, calibration, API, dashboard smoke
+web/            static web app (index.html, style.css, app.js) calling the API
 scripts/        sync_cricsheet · benchmark_api · smoke_test_api · drift_snapshot · make_synthetic_data
 docs/           MODEL_CARD.md · DECISIONS.md · DEMO_SCRIPT.md
 notebooks/      01–06 EDA → hypothesis tests → modelling → live model (re-executed against current models)

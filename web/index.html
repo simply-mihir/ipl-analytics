@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPL Match Intelligence · Live win probability</title>
+<meta name="description" content="Live IPL chase win probability, next-ball outcomes and player impact, served by a FastAPI model API.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <div>
+      <h1>IPL Match Intelligence</h1>
+      <p class="sub">Live win probability, next-ball outcomes and player impact. Every number below is fetched from a hosted model API, evaluated on a chronological hold-out.</p>
+    </div>
+    <nav class="links">
+      <a href="https://ipl-analytics-20.streamlit.app/" target="_blank" rel="noopener">Full dashboard</a>
+      <a href="https://simply-mihir-ipl-analytics-api.hf.space/docs" target="_blank" rel="noopener">API docs</a>
+      <a href="https://github.com/simply-mihir/ipl-analytics" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+  <div class="wrap"><div id="status" class="status wake"><span class="dot"></span><span id="status-text">Connecting to the model API...</span></div></div>
+</header>
+
+<main class="wrap">
+  <section class="panel">
+    <h2>Live chase</h2>
+    <div class="presets" id="presets"></div>
+    <div class="grid2">
+      <form id="controls" class="controls" autocomplete="off">
+        <label>Chasing team <select id="chase"></select></label>
+        <label>Defending team <select id="bowl"></select></label>
+        <label>Venue <select id="venue"></select></label>
+        <label>Target (runs needed to win) <output id="o-target"></output>
+          <input type="range" id="target" min="80" max="280" value="186"></label>
+        <div class="two">
+          <label>Completed overs <output id="o-over"></output>
+            <input type="range" id="over" min="0" max="19" value="14"></label>
+          <label>Balls in current over (0–5) <output id="o-ball"></output>
+            <input type="range" id="ball" min="0" max="5" value="0"></label>
+        </div>
+        <label>Current score (runs) <output id="o-score"></output>
+          <input type="range" id="score" min="0" max="286" value="134"></label>
+        <label>Wickets lost (so far) <output id="o-wkts"></output>
+          <input type="range" id="wkts" min="0" max="9" value="3"></label>
+      </form>
+
+      <div class="result" aria-live="polite">
+        <div class="scoreline" id="scoreline"></div>
+        <div class="probbar">
+          <div class="pb-labels"><span id="pl-left"></span><span id="pl-right"></span></div>
+          <div class="pb-track"><div class="pb-fill" id="pb-fill"></div></div>
+        </div>
+        <div class="chips" id="chips"></div>
+        <h3>What is driving it <small>(exact Shapley values, percentage points vs a par chase)</small></h3>
+        <div id="drivers" class="bars"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>What happens next</h2>
+    <p class="note">Next-delivery outcome model plus 1,500 simulated next overs for the situation above. Optionally name a batter and bowler.</p>
+    <div class="two nb-pick">
+      <label>Batter on strike <input id="batter" list="players-bat" placeholder="league average" spellcheck="false"></label>
+      <label>Bowler <input id="bowler" list="players-bowl" placeholder="league average" spellcheck="false"></label>
+      <datalist id="players-bat"></datalist><datalist id="players-bowl"></datalist>
+    </div>
+    <div class="grid2 nb">
+      <div>
+        <h3>Next delivery</h3>
+        <div id="nb-bars" class="bars"></div>
+      </div>
+      <div>
+        <h3>Next over</h3>
+        <div class="kpis" id="nb-kpis"></div>
+        <p class="note" id="nb-note"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Player impact <small>win probability added in chases</small></h2>
+    <div class="seg" id="pi-controls">
+      <button data-role="bat" class="on">Batters</button>
+      <button data-role="bowl">Bowlers</button>
+      <span class="gap"></span>
+      <button data-held="true" class="on">Held-out 2023+</button>
+      <button data-held="false">All seasons</button>
+    </div>
+    <div id="pi-bars" class="bars"></div>
+    <p class="note">Every delivery of every chase is credited to the batter on strike and the bowler by how much it moved the live win probability. Seasons before 2023 were in the model's training data, so use the held-out view for an out-of-sample ranking.</p>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Honest scale check: the live model scores 79.9% accuracy (95% CI 76.4–83.5) and log-loss 0.418 on 237 held-out matches, only modestly better than a four-variable logistic baseline. Single-delivery outcomes are mostly luck. Built by <a href="https://github.com/simply-mihir" target="_blank" rel="noopener">simply-mihir</a>.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
