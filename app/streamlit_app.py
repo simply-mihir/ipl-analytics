@@ -30,6 +30,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Streamlit keeps imported modules cached between script versions. After a redeploy that adds
+# functions to `src`, the old cached module would raise ImportError, so drop it and re-import.
+_cached_models = sys.modules.get("src.models")
+if _cached_models is not None and not hasattr(_cached_models, "load_nextball"):
+    for _name in [n for n in sys.modules if n == "src" or n.startswith("src.")]:
+        del sys.modules[_name]
+
 from src.branding import ACTIVE_TEAMS, team_abbr, team_color  # noqa: E402
 from src.data_loader import is_true_wicket, load_processed_or_build  # noqa: E402
 from src.live_features import (  # noqa: E402
