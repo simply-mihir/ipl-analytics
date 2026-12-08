@@ -10,9 +10,23 @@
 
 **Live ball-by-ball win probability for IPL run chases, a replay engine that scores every delivery by win-probability added (WPA), and a drift monitor for the 2023 Impact Player scoring jump.** Built on 1,193 matches and 283,678 deliveries (2008–2026), evaluated with a strictly chronological hold-out and reported against simple baselines with confidence intervals.
 
+### Web app walkthrough (GitHub Pages frontend)
+
+![Web app demo: team theming, live chase what-if, replay, player impact, phases, matchups, pre-match, model card and the legend](reports/figures/demo_web_app.gif)
+
+All 8 tabs of the [web app](https://simply-mihir.github.io/ipl-analytics/), recorded on the live site: the page re-colours for the chosen IPL team, the Live chart and result react to the sliders (including a finished chase), then Replay with auto-play, Next Ball, Player Impact, Phases, Matchups, Pre-Match, Model Card and the legend. Full-resolution video: [`docs/web_app_walkthrough.webm`](docs/web_app_walkthrough.webm) (48 s).
+
+### Streamlit dashboard walkthrough
+
+![Streamlit dashboard demo: live chase, replay, next ball, player impact, phases, matchups, pre-match and model card](reports/figures/demo_streamlit.gif)
+
+The [Streamlit dashboard](https://ipl-analytics-20.streamlit.app/), recorded on the hosted app, one tab after another. Full-resolution video: [`docs/streamlit_walkthrough.webm`](docs/streamlit_walkthrough.webm) (29 s).
+
+### Original dashboard demo
+
 ![Dashboard demo: live chase, then a ball-by-ball replay of KKR v GT 2023](reports/figures/demo_dashboard.gif)
 
-**Try it:** [Web app](https://simply-mihir.github.io/ipl-analytics/) (lightweight frontend on the API) · [Live dashboard](https://ipl-analytics-20.streamlit.app/) · [Live API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take about a minute to wake) · [Demo video (under 3 min, captioned)](docs/demo_walkthrough.mp4) · [narration script](docs/DEMO_SCRIPT.md) · [Model card](docs/MODEL_CARD.md)
+**Try it:** [Web app](https://simply-mihir.github.io/ipl-analytics/) (lightweight frontend on the API) · [Live dashboard](https://ipl-analytics-20.streamlit.app/) · [Live API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) (free Hugging Face Space, may take about a minute to wake) · [Demo video (under 3 min, captioned)](docs/demo_walkthrough.mp4) · [Web app video](docs/web_app_walkthrough.webm) · [Streamlit video](docs/streamlit_walkthrough.webm) · [narration script](docs/DEMO_SCRIPT.md) · [Model card](docs/MODEL_CARD.md)
 
 ### Try the API in one line
 
@@ -81,18 +95,161 @@ The web app is themed to the IPL team you pick (the whole page re-colours), spel
 
 ## Architecture
 
+### 1. System overview
+
+Three public surfaces sit on one set of trained artifacts and one feature library. Nothing outside the repository is required at run time except the free hosting each surface uses.
+
 ```mermaid
-flowchart LR
-    A["Cricsheet / Kaggle data"] --> B["Canonical loader<br/>src/data_loader.py"]
-    B --> C["Point-in-time features<br/>src/features.py · live_features.py"]
-    C --> D["Chronological fit / validation / test<br/>src/models.py"]
-    D --> E["Artifacts<br/>models/*.joblib + metrics.joblib"]
-    E --> F["FastAPI<br/>src/api.py"]
-    E --> G["Streamlit dashboard<br/>app/streamlit_app.py"]
-    E --> H["Drift monitor<br/>src/monitoring.py"]
+flowchart TB
+    subgraph Data["Data (offline)"]
+        CS["Cricsheet IPL archive<br/>ball-by-ball, weekly"] --> SYNC["scripts/sync_cricsheet.py"]
+        SYNC --> RAW["data/raw/IPL.csv"]
+        RAW --> LOAD["src/data_loader.py<br/>canonical matches / deliveries / innings"]
+        LOAD --> PQ[("data/processed/*.parquet")]
+    end
+    subgraph Train["Training (offline, about 90 s)"]
+        PQ --> FEAT["Point-in-time features<br/>features.py · live_features.py · players.py"]
+        FEAT --> FIT["Chronological fit / validation / test<br/>models.py · nextball.py · experiments.py"]
+        FIT --> ART[("models/*.joblib<br/>metrics.joblib · player_impact.parquet<br/>about 1.5 MB total")]
+    end
+    subgraph Serve["Serving"]
+        ART --> API["FastAPI service<br/>src/api.py"]
+        ART --> ST["Streamlit dashboard<br/>app/streamlit_app.py · dashboard_tabs.py"]
+        PQ --> API
+        PQ --> ST
+    end
+    API -->|"HTTPS + CORS"| WEB["Static web app<br/>web/ on GitHub Pages"]
+    API --> HF["Hugging Face Space"]
+    ST --> SC["Streamlit Community Cloud"]
+    ART --> MON["Drift monitor<br/>monitoring.py · drift_snapshot.py"]
+    MON --> LOG[("reports/drift_history.csv")]
 ```
 
-Training, the API, the dashboard and the replay engine all call the same feature functions (`compute_live_state_features`), which removes training-serving skew; parity is covered by tests.
+| Surface | What it is | Where it runs | Data source |
+|---|---|---|---|
+| **Web app** (`web/`) | Static HTML, CSS and JavaScript, no build step, 8 tabs | GitHub Pages (deployed by `deploy-web.yml`) | Calls the hosted API over HTTPS |
+| **API** (`src/api.py`) | FastAPI service, typed request and response models, OpenAPI docs at `/docs` | Hugging Face Space (free tier, sleeps when idle) | Loads models and parquet files into memory once |
+| **Dashboard** (`app/streamlit_app.py`) | Streamlit app, 8 tabs, Plotly charts | Streamlit Community Cloud | Loads the same models in-process, no API call |
+
+### 2. Data and training pipeline
+
+1. **Ingest.** `scripts/sync_cricsheet.py` downloads the latest Cricsheet archive into `data/raw/`. `src/data_loader.py` is the only place that reads raw files. It accepts either one combined `IPL.csv` or the legacy `matches.csv` + `deliveries.csv`, and always returns three frames with the same schema: `matches` (one row per match), `deliveries` (one row per ball) and `innings` (one row per innings total). Cleaned copies are cached as parquet in `data/processed/`.
+2. **Features, strictly point-in-time.** For every match, venue and team scoring averages use only matches played earlier, shrunk towards the league mean so a thin history cannot dominate. Player ratings (strike rate, dismissal rate, economy, wicket rate) follow the same rule, so a debutant starts at the league average. Tests mutate a late match and assert that every earlier feature row is bit-identical.
+3. **Split.** Chronological by match: the latest 20% of matches (2023 onward, 237 matches) are the test block, the 15% before them form a validation block, and everything earlier is the fit block. Models are selected on validation, reported once on test, then refit on fit plus validation.
+4. **Models.** Six artifacts, each reported against a naive baseline with match-clustered bootstrap 95% confidence intervals:
+
+   | Artifact | Task | Shipped model | Why that one |
+   |---|---|---|---|
+   | `live_winprob_model.joblib` | Chasing side's win probability after every ball (21 chase-state features) | Logistic regression (2 KB) | Won on temporal validation against boosted, calibrated and blended candidates |
+   | `first_innings_score_model.joblib` | Projected final score during the first innings | HistGradientBoostingRegressor | Beats run-rate extrapolation (average error 24.9 vs 32.6 runs) |
+   | `score_model.joblib` | Pre-match first-innings score | Rolling 40-match league par | No learned model beat par by the required 1% on validation |
+   | `winprob_model.joblib` | Pre-match win probability | Logistic regression | Kept as a weak prior; reported as no real signal (50.2% accuracy) |
+   | `nextball_model.joblib` | Next-delivery outcome, 7 classes (dot, 1, 2, 3+, four, six, wicket) | Gradient-boosted classifier on match state plus causal batter and bowler ratings | Small but real gain over a by-over baseline (paired CI excludes zero) |
+   | `feature_store.joblib` | Latest team and venue context for serving | Lookup tables | Lets the API build features for a live state without the raw data |
+
+   Two further files are produced alongside: `player_impact.parquet` (win probability added for every batter and bowler over every chase) and `metrics.joblib` (every metric, confidence interval, baseline, calibration curve and demo-match list shown in the UIs).
+5. **Selection rule.** A learned model ships only if it beats a no-learning benchmark on validation. The player-aware live model was run as an experiment and not shipped, because its paired confidence interval against the simpler model includes zero ([`docs/DECISIONS.md`](docs/DECISIONS.md)).
+
+### 3. Shared feature library (no training-serving skew)
+
+`src/live_features.py` holds `compute_live_state_features` and `compute_first_innings_state_features`. Training, the API, the Streamlit dashboard and the replay engine all call these same functions, so a number shown in any surface is computed the same way it was trained. Parity is covered by tests.
+
+| Module | Responsibility |
+|---|---|
+| `data_loader.py` | Read and clean raw data, canonical schema, parquet cache |
+| `features.py` | Point-in-time pre-match features, Elo history, `TeamVenueFeatureStore` |
+| `live_features.py` | Chase-state and first-innings features, causal venue and team context |
+| `players.py` | Causal shrunk player ratings, ball-level WPA, player impact table |
+| `nextball.py` | Next-ball classifier, single-ball prediction, 2,000-path Monte-Carlo over the next six balls (stops at the target, all out or ball 120) |
+| `replay.py` | Ball-by-ball replay with WPA, exact grouped Shapley drivers, point-in-time context lookup |
+| `phases.py` | Powerplay / middle / death scoring by era and phase drift |
+| `monitoring.py` | Population Stability Index and KS drift report for the 2023 Impact Player era |
+| `models.py` | Training orchestration, selection, bootstrap CIs, artifact save and load |
+| `experiments.py` | Experiments that are reported but not shipped (player-aware live model) |
+| `api.py` | FastAPI app, request and response models, validation, latency middleware |
+| `dashboard_tabs.py` | Streamlit renderers for Next Ball, Player Impact, Phases and Model Card |
+| `branding.py` | Team colours and short names shared by the surfaces |
+
+### 4. API service
+
+`src/api.py` loads every artifact once into an `lru_cache`d dictionary at first use (models, parquet frames, the context lookup, point-in-time replay context) and serves requests from memory. Typical latency is 5 to 10 ms per prediction; every response carries an `X-Process-Time-Ms` header and a structured JSON log line. CORS is open so the static web app can call it from another origin. Unknown teams or venues return HTTP 422 with the valid names instead of silently falling back to league averages.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health`, `GET /v1/metadata` | Liveness, versions, valid teams and venues, data freshness |
+| `POST /v1/predict/live` | Chase win probability with optional exact grouped Shapley drivers |
+| `POST /v1/predict/live/projection` | Win probability at each remaining over under three illustrative scoring paths |
+| `POST /v1/predict/first-innings` | Projected first-innings score with an 80% interval |
+| `POST /v1/predict/prematch` | League-par score benchmark and a weak win-probability prior |
+| `POST /v1/predict/next-ball` | Seven-class next-ball probabilities, optional batter and bowler, optional next-over simulation |
+| `GET /v1/matches`, `/v1/matches/demo`, `/v1/matches/{id}/replay` | Match picker, demo chases, ball-by-ball replay with WPA and turning points |
+| `GET /v1/players/impact` | Batter and bowler WPA leaderboards by season and era |
+| `GET /v1/analytics/phases`, `/h2h`, `/matchup` | Phase scoring and drift, franchise head-to-head with venue profile, batter-vs-bowler record |
+| `GET /v1/monitoring/drift` | Era drift report (PSI and KS per metric) |
+| `GET /v1/model-card` | Hold-out metrics, baselines, stage accuracy and dataset facts used by the web app |
+
+A prediction request flows as: validate names, look up venue and team context, build features with the shared library, call the in-memory model, optionally compute Shapley drivers, return a typed response.
+
+```mermaid
+sequenceDiagram
+    participant U as Browser (web app)
+    participant A as FastAPI (Hugging Face)
+    participant M as In-memory artifacts
+    U->>A: GET /health (polled while the free Space wakes)
+    A-->>U: status ok
+    U->>A: POST /v1/predict/live, /predict/next-ball, /predict/live/projection
+    A->>A: validate teams and venue (422 if unknown)
+    A->>M: context lookup, shared feature functions
+    M-->>A: probabilities, Shapley drivers, paths
+    A-->>U: typed JSON + X-Process-Time-Ms
+    U->>U: abort stale requests, redraw cards and charts
+```
+
+### 5. Frontends
+
+**Web app (`web/`).** `index.html` (structure and the legend), `style.css` (team-themed liquid-glass design) and `app.js` (one script, no framework, no build step).
+- *Theming:* ten IPL team palettes are applied as CSS custom properties, so the whole page re-colours when a team is picked; the choice is saved in `localStorage`.
+- *Data:* every number comes from the API. Headline figures (match and delivery counts, hold-out sizes, metrics) are read from `/v1/model-card`, so they stay correct after the weekly retrain.
+- *Resilience:* polls `/health` and shows a "waking up" status during the free host's cold start, cancels stale requests while sliders move, handles finished chases (won, lost, tie), and works at phone width.
+- *Tabs:* Live In-Match, Replay & WPA, Next Ball, Player Impact, Phases, Matchups, Pre-Match, Model Card. Tab data loads lazily on first open.
+- *Sharing:* **Share report** copies a link carrying the tab, team, match situation and each tab's own selections (query string plus hash); opening it restores the same view.
+- *Legend:* one glossary drives both the legend card and hover or tap definitions on every short form; only changed regions are re-annotated.
+- *Deploy:* `deploy-web.yml` syntax-checks `app.js`, appends the commit SHA to the CSS and JS URLs (cache-busting), and publishes to GitHub Pages.
+
+**Streamlit dashboard (`app/streamlit_app.py`).** Eight tabs with deeper analysis (Plotly charts, auto-play replay, season filters, drift audit). It loads the models in-process and caches heavy work (`st.cache_data`) so reruns are fast.
+
+### 6. Monitoring
+
+`monitoring.py` computes the Population Stability Index and a KS test between the 2008–2022 and 2023+ eras for first-innings totals, second-innings totals, powerplay runs and boundary rate. `scripts/drift_snapshot.py` appends a row to [`reports/drift_history.csv`](reports/drift_history.csv) after every data sync, and the dashboards display it. A nightly workflow also smoke-tests the hosted API.
+
+### 7. Build, test and deployment topology
+
+```mermaid
+flowchart LR
+    DEV["git push to main"] --> CI["ci.yml<br/>ruff · node --check · pytest + coverage<br/>Python 3.11 and 3.12"]
+    DEV --> WEBD["deploy-web.yml"] --> GHP["GitHub Pages"]
+    DEV --> HFD["deploy-hf-space.yml<br/>bundles src, models, data"] --> HFS["Hugging Face Space"]
+    DEV --> STC["Streamlit Cloud<br/>auto-redeploys from main"]
+    CRON["sync-data.yml<br/>weekly, Mondays 04:00 UTC"] --> RETRAIN["sync, retrain, drift snapshot, pytest, commit"] --> DEV
+    NIGHT["api-smoke-test.yml<br/>nightly"] --> HFS
+```
+
+- **Tests** (`tests/`): zero-leakage and split hygiene, calibration, model contracts, API contract tests including 422 paths, replay and WPA conservation, next-ball simulation bounds, dashboard smoke tests (`streamlit.testing`), script tests.
+- **Containers:** `Dockerfile` (non-root, health check) runs the dashboard by default or the API when the command is overridden; `docker-compose.yml` starts both.
+- **Artifacts are committed** (about 1.5 MB) because Streamlit Cloud and the Space need them in the repository; the weekly job commits the refreshed files.
+
+### 8. Design principles
+
+- One source of truth for features, so training and serving cannot disagree.
+- Time only moves forward: features, ratings, splits and replays use data from before the event.
+- Report against simple baselines with honest intervals, and keep negative results visible.
+- Prefer the simpler model unless the paired confidence interval shows a real gain.
+- Fail loudly on unknown inputs (HTTP 422) rather than return confident nonsense.
+- Free-tier friendly: small artifacts, in-memory serving, cold-start handling in the client.
+
+### 9. Limits and known failure modes
+
+Scoring rose by about 24 runs per innings from 2023, so intervals under-cover and the 2023+ sample is small. Final-over states are easy to call, so high accuracy there is not evidence of skill beyond arithmetic. Impact Player substitutions, injuries, weather and DLS-shortened games are not modelled. The pre-match models carry little signal and are labelled that way in every surface. The hosted API sleeps when idle and can take about a minute to wake. Full detail: [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md).
 
 ## Engineering practices
 
@@ -168,7 +325,7 @@ web/            static web app, all 8 tabs (index.html, style.css, app.js), call
 scripts/        sync_cricsheet · benchmark_api · smoke_test_api · drift_snapshot · make_synthetic_data
 docs/           MODEL_CARD.md · DECISIONS.md · DEMO_SCRIPT.md
 notebooks/      01–06 EDA → hypothesis tests → modelling → live model (re-executed against current models)
-models/         trained artifacts + metrics.joblib (about 0.6 MB)
+models/         trained artifacts + metrics.joblib (about 1.5 MB)
 ```
 
 ## License

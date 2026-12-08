@@ -10,7 +10,7 @@
 | Shared `live_features` functions | Per-surface formulas | Zero training-serving skew, tested. |
 | Exact grouped Shapley (5 groups, 32 coalitions) | TreeSHAP on 21 collinear features | Works for any `predict_proba` model and satisfies efficiency exactly. |
 | Reject unknown team/venue with 422 | Fall back to league averages | Silent fallbacks return confident-looking nonsense. |
-| Commit small artifacts (~0.6 MB) | Git LFS / Releases | Streamlit Cloud needs them in the repo; after the model shrank, history bloat is no longer a concern. |
+| Commit small artifacts (~1.5 MB) | Git LFS / Releases | Streamlit Cloud needs them in the repo; after the model shrank, history bloat is no longer a concern. |
 | Causal, shrunk player ratings (matches before the rated match only) | Career-to-date or whole-dataset averages | Whole-dataset averages leak the future into every delivery; shrinkage stops a debutant's 2 balls from setting his rating. Tested by mutating a late match. |
 | Report the player-aware live model as an experiment and keep the simpler model | Ship whatever scored best on the test set | The paired CI against the shipped model includes zero; the extra inputs also make serving harder. |
 | Next-ball model scored against "frequencies by over" | Scored against the league average only | The league average is a strawman; the by-over baseline is what a sensible analyst would use. |
