@@ -152,10 +152,10 @@ Three public surfaces sit on one set of trained artifacts and one feature librar
 ```mermaid
 flowchart TB
     subgraph Data["Data (offline)"]
-        CS["Cricsheet IPL archive<br/>ball-by-ball, weekly"] --> SYNC["scripts/sync_cricsheet.py"]
-        SYNC --> RAW["data/raw/IPL.csv"]
-        RAW --> LOAD["src/data_loader.py<br/>canonical matches / deliveries / innings"]
-        LOAD --> PQ[("data/processed/*.parquet")]
+        CS["Cricsheet IPL JSON archive<br/>ball-by-ball, weekly"] --> SYNC["scripts/sync_cricsheet.py"]
+        RAW["data/raw/IPL.csv<br/>(or matches + deliveries CSV)"] --> LOAD["src/data_loader.py<br/>canonical matches / deliveries / innings"]
+        SYNC --> PQ[("data/processed/*.parquet")]
+        LOAD --> PQ
     end
     subgraph Train["Training (offline, about 90 s)"]
         PQ --> FEAT["Point-in-time features<br/>features.py · live_features.py · players.py"]
@@ -183,7 +183,7 @@ flowchart TB
 
 ### 2. Data and training pipeline
 
-1. **Ingest.** `scripts/sync_cricsheet.py` downloads the latest Cricsheet archive into `data/raw/`. `src/data_loader.py` is the only place that reads raw files. It accepts either one combined `IPL.csv` or the legacy `matches.csv` + `deliveries.csv`, and always returns three frames with the same schema: `matches` (one row per match), `deliveries` (one row per ball) and `innings` (one row per innings total). Cleaned copies are cached as parquet in `data/processed/`.
+1. **Ingest.** Two paths produce the same three canonical Parquet tables in `data/processed/` (`matches_clean.parquet`, `deliveries_clean.parquet`, `innings_totals.parquet`): `scripts/sync_cricsheet.py` streams and parses the official Cricsheet IPL JSON zip archive in memory, while `src/data_loader.py` reads local raw CSV exports (`data/raw/IPL.csv` or the legacy `matches.csv` + `deliveries.csv`). Both share the same team/venue canonicalisation maps, Super Over tie resolution, and innings aggregation (`build_innings_totals`).
 2. **Features, strictly point-in-time.** For every match, venue and team scoring averages use only matches played earlier, shrunk towards the league mean so a thin history cannot dominate. Player ratings (strike rate, dismissal rate, economy, wicket rate) follow the same rule, so a debutant starts at the league average. Tests mutate a late match and assert that every earlier feature row is bit-identical.
 3. **Split.** Chronological by match: the latest 20% of matches (2023 onward, 237 matches) are the test block, the 15% before them form a validation block, and everything earlier is the fit block. Models are selected on validation, reported once on test, then refit on fit plus validation.
 4. **Models.** Six artifacts, each reported against a naive baseline with match-clustered bootstrap 95% confidence intervals:
@@ -332,7 +332,9 @@ flowchart LR
     DEV --> WEBD["deploy-web.yml"] --> GHP["GitHub Pages"]
     DEV --> HFD["deploy-hf-space.yml<br/>bundles src, models, data"] --> HFS["Hugging Face Space"]
     DEV --> STC["Streamlit Cloud<br/>auto-redeploys from main"]
-    CRON["sync-data.yml<br/>weekly, Mondays 04:00 UTC"] --> RETRAIN["sync, retrain, drift snapshot, pytest, commit"] --> DEV
+    CRON["sync-data.yml<br/>weekly, Mondays 04:00 UTC"] --> RETRAIN["sync, retrain, drift snapshot, pytest, commit"]
+    RETRAIN --> STC
+    RETRAIN -->|"workflow_call"| HFD
     NIGHT["api-smoke-test.yml<br/>nightly"] --> HFS
 ```
 
@@ -340,8 +342,8 @@ flowchart LR
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | every push and PR | ruff, `node --check`, pytest with coverage on Python 3.11 and 3.12 |
 | [`api-smoke-test.yml`](.github/workflows/api-smoke-test.yml) | nightly | wakes the hosted Space, checks `/health`, a live prediction, a 422 case and the drift endpoint; a failure emails the owner |
-| [`sync-data.yml`](.github/workflows/sync-data.yml) | weekly (Mondays) | pulls new Cricsheet matches, retrains, runs tests, appends a drift snapshot, commits |
-| [`deploy-hf-space.yml`](.github/workflows/deploy-hf-space.yml) | pushes touching `src/`, `models/`, `data/processed/`, `deploy/hf/` | redeploys the API to Hugging Face |
+| [`sync-data.yml`](.github/workflows/sync-data.yml) | weekly (Mondays) | pulls new Cricsheet matches, retrains, runs tests, appends a drift snapshot, commits, and calls `deploy-hf-space.yml` |
+| [`deploy-hf-space.yml`](.github/workflows/deploy-hf-space.yml) | pushes touching `src/`, `models/`, `data/processed/`, `deploy/hf/` (or `workflow_call`) | redeploys the API to Hugging Face |
 | [`deploy-web.yml`](.github/workflows/deploy-web.yml) | pushes touching `web/` | syntax-checks and publishes the web app to GitHub Pages |
 
 Model artifacts are committed (about 1.5 MB) because Streamlit Cloud and the Space need them in the repository; the weekly job commits the refreshed files.

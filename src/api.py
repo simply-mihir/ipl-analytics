@@ -36,7 +36,7 @@ import joblib
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from .data_loader import is_true_wicket, load_processed_or_build
+from .data_loader import is_batter_ball, is_bowler_wicket, load_processed_or_build
 from .live_features import (
     FIRST_INNINGS_LIVE_COLS,
     LIVE_FEATURE_COLS,
@@ -230,11 +230,21 @@ def _validate_names(art, *, teams: list[str], venue: str) -> None:
 
 @app.get("/v1/metadata")
 def metadata():
-    """Valid team / venue names and model provenance (data freshness, training time)."""
+    """Valid team / venue names, top players, and model provenance (data freshness, training time)."""
     art = _artifacts()
+    top_batters: list[str] = []
+    top_bowlers: list[str] = []
+    try:
+        _, ratings, _ = _extras()
+        top_batters = ratings.top_players("bat", min_balls=150, n=200)
+        top_bowlers = ratings.top_players("bowl", min_balls=150, n=200)
+    except HTTPException:
+        pass
     return {
         "teams": sorted(art["store"].teams),
         "venues": sorted(art["store"].venues),
+        "top_batters": top_batters,
+        "top_bowlers": top_bowlers,
         "meta": art["metrics"].get("meta", {}),
     }
 
@@ -579,9 +589,12 @@ def head_to_head(team_a: str, team_b: str, venue: str):
     art = _artifacts()
     _validate_names(art, teams=[team_a, team_b], venue=venue)
     m = art["matches"]
-    h = m[((m["team1"] == team_a) & (m["team2"] == team_b)) | ((m["team1"] == team_b) & (m["team2"] == team_a))].dropna(subset=["winner"])
+    h = m[((m["team1"] == team_a) & (m["team2"] == team_b)) | ((m["team1"] == team_b) & (m["team2"] == team_a))]
+    h = h[h["winner"].isin([team_a, team_b])]
+    ties = int((h["result_type"].fillna("") == "tie").sum()) if "result_type" in h.columns else 0
     out = {"team_a": team_a, "team_b": team_b, "matches": int(len(h)),
-           "wins_a": int((h["winner"] == team_a).sum()), "wins_b": int((h["winner"] == team_b).sum())}
+           "wins_a": int((h["winner"] == team_a).sum()), "wins_b": int((h["winner"] == team_b).sum()),
+           "ties": ties}
     v = art["innings"]
     v = v[(v["venue"] == venue) & (v["inning"] == 1)]["innings_total"]
     out["venue"] = {"name": venue, "matches": int(len(v)),
@@ -597,25 +610,26 @@ def head_to_head(team_a: str, team_b: str, venue: str):
 
 @app.get("/v1/analytics/matchup")
 def matchup(batter: str, bowler: str):
-    """Batter-vs-bowler record over every IPL delivery, with a powerplay/middle/death split."""
+    """Batter-vs-bowler record over regular IPL innings, with a powerplay/middle/death split."""
     d = _artifacts()["deliveries"]
-    mu = d[(d["batsman"] == batter) & (d["bowler"] == bowler)].copy()
+    mu = d[d["inning"].isin([1, 2]) & (d["batsman"] == batter) & (d["bowler"] == bowler)].copy()
     if mu.empty:
         raise HTTPException(status_code=404, detail=f"No deliveries found for {batter} against {bowler}.")
-    mu["_wkt"] = is_true_wicket(mu).astype(int)
-    legal = mu["valid_ball"].astype(bool) if "valid_ball" in mu.columns else pd.Series(True, index=mu.index)
-    balls = int(legal.sum())
+    mu["_wkt"] = (is_bowler_wicket(mu) & (mu["player_dismissed"] == mu["batsman"])).astype(int)
+    faced = is_batter_ball(mu)
+    balls = int(faced.sum())
     runs = int(mu["batsman_runs"].sum())
     wk = int(mu["_wkt"].sum())
+    dots = int((faced & (mu["batsman_runs"] == 0) & (mu["extra_runs"] == 0)).sum())
     mu["phase"] = pd.cut(mu["over"], bins=[-1, 5, 14, 25], labels=["Powerplay (1-6)", "Middle (7-15)", "Death (16-20)"])
-    mu["_legal"] = legal.astype(int)
-    ph = mu.groupby("phase", observed=False).agg(balls=("_legal", "sum"), runs=("batsman_runs", "sum"), wkts=("_wkt", "sum")).reset_index()
+    mu["_faced"] = faced.astype(int)
+    ph = mu.groupby("phase", observed=False).agg(balls=("_faced", "sum"), runs=("batsman_runs", "sum"), wkts=("_wkt", "sum")).reset_index()
     ph["sr"] = (100.0 * ph["runs"] / ph["balls"].where(ph["balls"] > 0)).fillna(0.0).round(1)
     ph["phase"] = ph["phase"].astype(str)
     return {"batter": batter, "bowler": bowler, "balls": balls, "runs": runs, "dismissals": wk,
             "strike_rate": round(100.0 * runs / max(balls, 1), 1),
             "boundaries": int(mu["batsman_runs"].isin([4, 6]).sum()),
-            "dot_pct": round(100.0 * float((mu["total_runs"] == 0).mean()), 1),
+            "dot_pct": round(100.0 * dots / max(balls, 1), 1),
             "phases": ph.to_dict(orient="records")}
 
 

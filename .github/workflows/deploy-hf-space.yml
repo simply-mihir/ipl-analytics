@@ -2,6 +2,13 @@ name: Deploy API to Hugging Face Space
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref or SHA to deploy"
+        required: false
+        type: string
+        default: ""
   push:
     branches: [main]
     paths: ["src/**", "models/**", "data/processed/**", "deploy/hf/**"]
@@ -13,6 +20,8 @@ jobs:
     if: ${{ vars.HF_SPACE != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Assemble Space bundle
         run: |

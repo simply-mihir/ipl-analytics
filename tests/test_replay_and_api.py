@@ -152,7 +152,7 @@ def test_cricsheet_zip_parser():
             "city": "Mumbai",
             "teams": ["Mumbai Indians", "Chennai Super Kings"],
             "toss": {"winner": "Mumbai Indians", "decision": "field"},
-            "outcome": {"winner": "Mumbai Indians"},
+            "outcome": {"result": "tie", "eliminator": "Mumbai Indians"},
         },
         "innings": [
             {
@@ -166,7 +166,14 @@ def test_cricsheet_zip_parser():
                                 "bowler": "J Bumrah",
                                 "non_striker": "D Conway",
                                 "runs": {"batter": 4, "extras": 0, "total": 4},
-                            }
+                            },
+                            {
+                                "batter": "R Gaikwad",
+                                "bowler": "J Bumrah",
+                                "non_striker": "D Conway",
+                                "extras": {"legbyes": 1, "noballs": 1},
+                                "runs": {"batter": 0, "extras": 2, "total": 2},
+                            },
                         ],
                     }
                 ],
@@ -180,5 +187,9 @@ def test_cricsheet_zip_parser():
     m_df, d_df = parse_cricsheet_zip(buf.getvalue())
     assert len(m_df) == 1
     assert m_df.iloc[0]["venue"] == "Wankhede Stadium"
-    assert len(d_df) == 1
+    assert m_df.iloc[0]["winner"] == "Mumbai Indians"
+    assert len(d_df) == 2
     assert d_df.iloc[0]["valid_ball"] == 1
+    assert d_df.iloc[0]["extra_type"] is None
+    assert d_df.iloc[1]["valid_ball"] == 0
+    assert d_df.iloc[1]["extra_type"] == "legbyes, noballs"

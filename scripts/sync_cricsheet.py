@@ -55,9 +55,9 @@ def parse_cricsheet_zip(zip_bytes: bytes) -> tuple[pd.DataFrame, pd.DataFrame]:
             toss = info.get("toss", {})
             dates = info.get("dates", [None])
 
-            winner = outcome.get("winner")
+            winner = outcome.get("winner") or outcome.get("eliminator")
             result_type = outcome.get("result", "normal")
-            if result_type == "no result":
+            if result_type == "no result" or winner == "Unknown":
                 winner = None
 
             match_rows.append({
@@ -85,6 +85,7 @@ def parse_cricsheet_zip(zip_bytes: bytes) -> tuple[pd.DataFrame, pd.DataFrame]:
                         runs = d.get("runs", {})
                         extras = d.get("extras", {})
                         is_illegal = ("wides" in extras) or ("noballs" in extras)
+                        extra_type = ", ".join(sorted(extras.keys())) if extras else None
                         wickets = d.get("wickets", [])
                         w0 = wickets[0] if wickets else {}
                         delivery_rows.append({
@@ -103,6 +104,7 @@ def parse_cricsheet_zip(zip_bytes: bytes) -> tuple[pd.DataFrame, pd.DataFrame]:
                             "player_dismissed": w0.get("player_out"),
                             "dismissal_kind": w0.get("kind"),
                             "valid_ball": 0 if is_illegal else 1,
+                            "extra_type": extra_type,
                         })
 
     matches = pd.DataFrame(match_rows)

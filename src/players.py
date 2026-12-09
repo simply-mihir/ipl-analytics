@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from .data_loader import is_true_wicket
+from .data_loader import is_batter_ball, is_bowler_wicket, is_true_wicket
 from .features import _sort_matches_chronologically
 from .live_features import LIVE_FEATURE_COLS, build_live_dataset, compute_live_state_features
 
@@ -34,14 +34,19 @@ def _delivery_flags(d: pd.DataFrame) -> pd.DataFrame:
     d = d[d["inning"].isin([1, 2])].copy()
     valid = d["valid_ball"].astype(int) if "valid_ball" in d.columns else 1
     d["_valid"] = valid
+    d["_bat_ball"] = is_batter_ball(d).astype(int)
     wk = is_true_wicket(d)
     d["_bat_out"] = (wk & (d["player_dismissed"] == d["batsman"])).astype(int)
-    kind = d["dismissal_kind"].fillna("").str.lower() if "dismissal_kind" in d.columns else ""
-    d["_bowl_wkt"] = (wk & ~pd.Series(kind, index=d.index).isin(["run out", "retired out", "obstructing the field"])).astype(int)
+    d["_bowl_wkt"] = is_bowler_wicket(d).astype(int)
     extra = d["extra_type"].fillna("").str.lower() if "extra_type" in d.columns else pd.Series("", index=d.index)
-    team_extra = extra.isin(["byes", "legbyes"])
-    d["_bowl_runs"] = np.where(team_extra, d["total_runs"] - d["extra_runs"], d["total_runs"])
-    d["_bat_runs"] = np.where(d["_valid"] == 1, d["batsman_runs"], 0)
+    pure_team_extra = extra.isin(["byes", "legbyes", "penalty"])
+    noball_team_extra = extra.isin(["byes, noballs", "legbyes, noballs"])
+    d["_bowl_runs"] = np.where(
+        pure_team_extra,
+        d["batsman_runs"],
+        np.where(noball_team_extra, d["batsman_runs"] + 1, d["total_runs"]),
+    )
+    d["_bat_runs"] = d["batsman_runs"]
     return d
 
 
@@ -86,7 +91,7 @@ def compute_point_in_time_ratings(
     """
     d = _delivery_flags(deliveries)
     bat = d.groupby(["match_id", "batsman"], as_index=False).agg(
-        balls=("_valid", "sum"), runs=("_bat_runs", "sum"), outs=("_bat_out", "sum"))
+        balls=("_bat_ball", "sum"), runs=("_bat_runs", "sum"), outs=("_bat_out", "sum"))
     bowl = d.groupby(["match_id", "bowler"], as_index=False).agg(
         balls=("_valid", "sum"), runs=("_bowl_runs", "sum"), wkts=("_bowl_wkt", "sum"))
     bat_by = {k: g for k, g in bat.groupby("match_id", sort=False)}
@@ -189,11 +194,12 @@ def build_player_impact(live_wpa: pd.DataFrame, first_heldout_season: int) -> pd
     d = live_wpa.copy()
     d["season"] = pd.to_numeric(d["season"], errors="coerce").astype("Int64")
     d["_valid"] = d["valid_ball"].astype(int) if "valid_ball" in d.columns else 1
+    d["_bat_ball"] = is_batter_ball(d).astype(int)
     d = d.dropna(subset=["season"])
 
     bat = d.groupby(["season", "batsman"], as_index=False).agg(
         team=("batting_team", lambda s: s.mode().iat[0]),
-        matches=("match_id", "nunique"), balls=("_valid", "sum"),
+        matches=("match_id", "nunique"), balls=("_bat_ball", "sum"),
         runs=("batsman_runs", "sum"), wickets=("is_wicket", "sum"), total_wpa=("wpa", "sum"),
     ).rename(columns={"batsman": "player"})
     bat["role"] = "bat"

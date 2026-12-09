@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      pushed: ${{ steps.commit.outputs.pushed }}
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
 
@@ -28,15 +31,21 @@ jobs:
         run: pip install -e ".[dev]"
 
       - name: Sync latest Cricsheet IPL archive and retrain
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.retrain }}
         run: python scripts/sync_cricsheet.py --retrain
+
+      - name: Sync latest Cricsheet IPL archive (data only)
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.retrain }}
+        run: python scripts/sync_cricsheet.py
 
       - name: Append a drift-monitoring snapshot
         run: python scripts/drift_snapshot.py
 
-      - name: Verify tests pass after retrain
+      - name: Verify tests pass after sync
         run: pytest -v
 
       - name: Commit and push updated data and models
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -44,6 +53,17 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): sync latest Cricsheet IPL data, retrain models, log drift snapshot"
             git push
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           else
             echo "No new match data detected; skipping commit."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
           fi
+
+  deploy-hf-space:
+    needs: sync-and-retrain
+    if: needs.sync-and-retrain.outputs.pushed == 'true'
+    uses: ./.github/workflows/deploy-hf-space.yml
+    with:
+      ref: ${{ needs.sync-and-retrain.outputs.sha }}
+    secrets: inherit

@@ -763,12 +763,20 @@
         applyPreset(start);
       }
       loadPlayers();
-      call("/v1/players/impact?role=bat&min_balls=300&limit=100").then((r) => {
-        $("players-bat").innerHTML = r.players.map((p) => `<option value="${esc(p.player)}">`).join("");
-      }).catch(() => {});
-      call("/v1/players/impact?role=bowl&min_balls=300&limit=100").then((r) => {
-        $("players-bowl").innerHTML = r.players.map((p) => `<option value="${esc(p.player)}">`).join("");
-      }).catch(() => {});
+      if (Array.isArray(meta.top_batters) && meta.top_batters.length) {
+        $("players-bat").innerHTML = meta.top_batters.map((n) => `<option value="${esc(n)}">`).join("");
+      } else {
+        call("/v1/players/impact?role=bat&min_balls=300&limit=100").then((r) => {
+          $("players-bat").innerHTML = r.players.map((p) => `<option value="${esc(p.player)}">`).join("");
+        }).catch(() => {});
+      }
+      if (Array.isArray(meta.top_bowlers) && meta.top_bowlers.length) {
+        $("players-bowl").innerHTML = meta.top_bowlers.map((n) => `<option value="${esc(n)}">`).join("");
+      } else {
+        call("/v1/players/impact?role=bowl&min_balls=300&limit=100").then((r) => {
+          $("players-bowl").innerHTML = r.players.map((p) => `<option value="${esc(p.player)}">`).join("");
+        }).catch(() => {});
+      }
     } catch (e) {
       setStatus("err", "API offline", "Could not reach the model API. Refresh to retry, or open the Streamlit dashboard instead.");
     }

@@ -158,7 +158,7 @@ def _load_combined_format(raw_dir: Path):
         df = df[df["match_type"].fillna("") == "T20"]
 
     # Apply team & venue maps
-    for col in ("batting_team", "bowling_team", "toss_winner", "match_won_by"):
+    for col in ("batting_team", "bowling_team", "toss_winner", "match_won_by", "superover_winner"):
         if col in df.columns:
             df[col] = _apply_team_map(df[col])
     if "venue" in df.columns:
@@ -175,18 +175,28 @@ def _load_combined_format(raw_dir: Path):
             .reset_index()
             .rename(columns={"batting_team": "team1", "bowling_team": "team2"}))
 
-    match_meta = (df.groupby("match_id").first()[[
-        "date", "season", "venue", "city",
-        "toss_winner", "toss_decision",
-        "match_won_by", "win_outcome",
-        "player_of_match", "result_type",
-    ]].reset_index()
+    meta_cols = [
+        c for c in (
+            "date", "season", "venue", "city",
+            "toss_winner", "toss_decision",
+            "match_won_by", "superover_winner", "win_outcome",
+            "player_of_match", "result_type",
+        ) if c in df.columns
+    ]
+    match_meta = (df.groupby("match_id").first()[meta_cols]
+        .reset_index()
         .rename(columns={"match_id": "id", "match_won_by": "winner"}))
 
     matches = match_meta.merge(inn1, left_on="id", right_on="match_id", how="left") \
                         .drop(columns=["match_id"])
 
-    # Tag no-result matches so downstream win-prob analyses can skip them
+    # Resolve "Unknown" placeholders: credit Super Over winners on tied matches,
+    # and mark no-result / unresolved matches as NA so downstream analyses skip them.
+    matches["winner"] = matches["winner"].replace({"Unknown": pd.NA, "": pd.NA})
+    if "superover_winner" in matches.columns:
+        so_win = matches["superover_winner"].replace({"Unknown": pd.NA, "": pd.NA})
+        matches["winner"] = matches["winner"].fillna(so_win)
+        matches = matches.drop(columns=["superover_winner"])
     if "result_type" in matches.columns:
         no_result = matches["result_type"].fillna("").eq("no result")
         matches.loc[no_result, "winner"] = pd.NA
@@ -237,9 +247,14 @@ def _load_legacy_format(raw_dir: Path):
     if "batter" in deliveries.columns and "batsman" not in deliveries.columns:
         deliveries = deliveries.rename(columns={"batter": "batsman"})
 
-    for col in ("team1", "team2", "toss_winner", "winner"):
+    for col in ("team1", "team2", "toss_winner", "winner", "eliminator"):
         if col in matches.columns:
             matches[col] = _apply_team_map(matches[col])
+    if "winner" in matches.columns:
+        matches["winner"] = matches["winner"].replace({"Unknown": pd.NA, "": pd.NA})
+        if "eliminator" in matches.columns:
+            elim = matches["eliminator"].replace({"Unknown": pd.NA, "": pd.NA})
+            matches["winner"] = matches["winner"].fillna(elim)
     for col in ("batting_team", "bowling_team"):
         if col in deliveries.columns:
             deliveries[col] = _apply_team_map(deliveries[col])
@@ -285,6 +300,28 @@ def is_true_wicket(deliveries: pd.DataFrame) -> pd.Series:
         )
         return dismissed & not_retired_hurt
     return dismissed
+
+
+_NON_BOWLER_WICKETS = frozenset({"run out", "retired out", "obstructing the field"})
+
+
+def is_bowler_wicket(deliveries: pd.DataFrame) -> pd.Series:
+    """Return boolean Series marking wickets credited to the bowler."""
+    wk = is_true_wicket(deliveries)
+    if "dismissal_kind" not in deliveries.columns:
+        return wk
+    kind = deliveries["dismissal_kind"].fillna("").str.lower()
+    return wk & ~kind.isin(_NON_BOWLER_WICKETS)
+
+
+def is_batter_ball(deliveries: pd.DataFrame) -> pd.Series:
+    """Return boolean Series marking balls faced by the batter (all balls except wides)."""
+    if "extra_type" in deliveries.columns:
+        extra = deliveries["extra_type"].fillna("").str.lower()
+        return ~extra.str.contains("wides", regex=False)
+    if "valid_ball" in deliveries.columns:
+        return deliveries["valid_ball"].fillna(1).astype(int).eq(1)
+    return pd.Series(True, index=deliveries.index)
 
 
 def build_innings_totals(deliveries: pd.DataFrame,

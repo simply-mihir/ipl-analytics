@@ -9,7 +9,7 @@ Eight interactive modules on strictly point-in-time ML pipelines with chronologi
   4. Player Impact  — season and career WPA leaderboards for batters and bowlers
   5. Phases         — powerplay / middle / death analytics and where the 2023 drift came from
   6. Matchups       — team head-to-head, venue profile, batter-vs-bowler explorer
-  7. Pre-Match      — detrended 1st-innings par and win probability (honestly near chance)
+  7. Pre-Match      — rolling league-par 1st-innings benchmark and win probability (honestly near chance)
   8. Model Card     — baselines with 95% CIs, reliability, drift audit, experiments, monitoring log
 
 Run locally:
@@ -17,6 +17,7 @@ Run locally:
 """
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 import sys
 
@@ -31,14 +32,22 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 # Streamlit keeps imported modules cached between script versions. After a redeploy that adds
-# functions to `src`, the old cached module would raise ImportError, so drop it and re-import.
+# functions or parameters to `src`, the old cached module would raise ImportError/TypeError, so drop and re-import.
 _cached_models = sys.modules.get("src.models")
-if _cached_models is not None and not hasattr(_cached_models, "load_nextball"):
+_cached_replay = sys.modules.get("src.replay")
+_stale_replay = (
+    _cached_replay is not None
+    and (
+        not hasattr(_cached_replay, "build_live_context_lookup")
+        or len(inspect.signature(_cached_replay.build_live_context_lookup).parameters) < 3
+    )
+)
+if (_cached_models is not None and not hasattr(_cached_models, "load_nextball")) or _stale_replay:
     for _name in [n for n in sys.modules if n == "src" or n.startswith("src.")]:
         del sys.modules[_name]
 
 from src.branding import ACTIVE_TEAMS, team_abbr, team_color  # noqa: E402
-from src.data_loader import is_true_wicket, load_processed_or_build  # noqa: E402
+from src.data_loader import is_batter_ball, is_bowler_wicket, load_processed_or_build  # noqa: E402
 from src.live_features import (  # noqa: E402
     FIRST_INNINGS_LIVE_COLS,
     LIVE_FEATURE_COLS,
@@ -1349,12 +1358,15 @@ with tab_hist:
             h2h = matches[
                 ((matches["team1"] == team_a) & (matches["team2"] == team_b))
                 | ((matches["team1"] == team_b) & (matches["team2"] == team_a))
-            ].dropna(subset=["winner"])
+            ]
+            h2h = h2h[h2h["winner"].isin([team_a, team_b])]
             if len(h2h):
                 wa = int((h2h["winner"] == team_a).sum())
                 wb = int((h2h["winner"] == team_b).sum())
+                n_ties = int((h2h["result_type"].fillna("") == "tie").sum()) if "result_type" in h2h.columns else 0
+                sub_lbl = f"completed ({n_ties} Super Over)" if n_ties else "completed"
                 h2h_html = "".join([
-                    _card("Matches", str(len(h2h)), "completed"),
+                    _card("Matches", str(len(h2h)), sub_lbl),
                     _card(f"{_team_abbr(team_a)} Wins", str(wa), f"{wa/len(h2h):.1%} win rate", "gold"),
                     _card(f"{_team_abbr(team_b)} Wins", str(wb), f"{wb/len(h2h):.1%} win rate", "sky"),
                 ])
@@ -1405,12 +1417,19 @@ with tab_hist:
     sel_bat = mc1.selectbox("Batter (Top 120)", top_batters, key="m_bat")
     sel_bowl = mc2.selectbox("Bowler (Top 120)", top_bowlers, key="m_bowl")
 
-    mu = deliveries[(deliveries["batsman"] == sel_bat) & (deliveries["bowler"] == sel_bowl)].copy()
+    mu = deliveries[
+        deliveries["inning"].isin([1, 2])
+        & (deliveries["batsman"] == sel_bat)
+        & (deliveries["bowler"] == sel_bowl)
+    ].copy()
     if len(mu):
-        mu["_wkt"] = is_true_wicket(mu).astype(int)
-        balls_faced = int(mu["valid_ball"].sum()) if "valid_ball" in mu.columns else len(mu)
+        mu["_wkt"] = (is_bowler_wicket(mu) & (mu["player_dismissed"] == mu["batsman"])).astype(int)
+        faced = is_batter_ball(mu)
+        mu["_faced"] = faced.astype(int)
+        balls_faced = int(mu["_faced"].sum())
         runs_scored = int(mu["batsman_runs"].sum())
         dismissals = int(mu["_wkt"].sum())
+        dots = int((faced & (mu["batsman_runs"] == 0) & (mu["extra_runs"] == 0)).sum())
         sr = 100.0 * runs_scored / max(balls_faced, 1)
         boundaries = int(mu["batsman_runs"].isin([4, 6]).sum())
 
@@ -1418,14 +1437,14 @@ with tab_hist:
             _card("Runs (Balls)", f"{runs_scored} ({balls_faced}b)", f"{boundaries} boundaries", "gold"),
             _card("Strike Rate", f"{sr:.1f}", "runs per 100 balls", "good" if sr >= 130 else ""),
             _card("Dismissals", str(dismissals), f"{runs_scored/dismissals:.1f} runs per dismissal" if dismissals else "Avg: no dismissals", "bad" if dismissals >= 3 else ""),
-            _card("Dot Ball %", f"{100.0 * (mu['total_runs'] == 0).mean():.1f}%", "% of balls faced scoring 0 runs"),
+            _card("Dot Ball %", f"{100.0 * dots / max(balls_faced, 1):.1f}%", "% of balls faced scoring 0 runs"),
         ])
         st.markdown(f'<div class="grid-4">{mu_html}</div>', unsafe_allow_html=True)
 
         # Phase Breakdown (Powerplay / Middle / Death)
         mu["phase"] = pd.cut(mu["over"], bins=[-1, 5, 14, 25], labels=["Powerplay (1-6)", "Middle (7-15)", "Death (16-20)"])
         ph = mu.groupby("phase", observed=False).agg(
-            balls=("valid_ball", "sum") if "valid_ball" in mu.columns else ("total_runs", "count"),
+            balls=("_faced", "sum"),
             runs=("batsman_runs", "sum"),
             wkts=("_wkt", "sum"),
         ).reset_index()

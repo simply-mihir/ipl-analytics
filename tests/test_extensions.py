@@ -153,8 +153,12 @@ def test_frontend_support_endpoints():
     assert "event" in replay["timeline"][0]
 
     h = client.get("/v1/analytics/h2h", params={"team_a": "Mumbai Indians", "team_b": "Chennai Super Kings", "venue": "Wankhede Stadium"})
-    assert h.status_code == 200 and h.json()["wins_a"] + h.json()["wins_b"] <= h.json()["matches"]
+    assert h.status_code == 200 and h.json()["wins_a"] + h.json()["wins_b"] == h.json()["matches"]
+    assert "ties" in h.json()
     assert client.get("/v1/analytics/h2h", params={"team_a": "Nope", "team_b": "Chennai Super Kings", "venue": "Wankhede Stadium"}).status_code == 422
+
+    meta = client.get("/v1/metadata").json()
+    assert "V Kohli" in meta["top_batters"] and "Mohammed Shami" in meta["top_bowlers"]
 
     m = client.get("/v1/analytics/matchup", params={"batter": "V Kohli", "bowler": "RA Jadeja"}).json()
     assert m["balls"] > 0 and len(m["phases"]) == 3
@@ -202,3 +206,22 @@ def test_live_projection_endpoint_and_causal_replay_context(data):
     assert mid in ctx["causal"]
     venue = matches[matches["id"] == mid].iloc[0]["venue"]
     assert ctx["causal"][mid][0] != pytest.approx(ctx["venue_avg"][venue])  # point-in-time, not the full-history average
+
+
+def test_ties_resolved_and_matchup_excludes_runouts_and_super_overs(data):
+    from src.data_loader import is_batter_ball, is_bowler_wicket
+
+    matches, deliveries, _ = data
+    assert "Unknown" not in set(matches["winner"].dropna())
+    ties = matches[matches["result_type"] == "tie"]
+    assert len(ties) >= 15 and ties["winner"].notna().all()
+    assert ((ties["winner"] == ties["team1"]) | (ties["winner"] == ties["team2"])).all()
+
+    # Check cricket ball & wicket helpers on synthetic edge cases
+    sample = pd.DataFrame([
+        {"player_dismissed": "B", "dismissal_kind": "run out", "extra_type": None, "valid_ball": 1},
+        {"player_dismissed": "A", "dismissal_kind": "caught", "extra_type": "noballs", "valid_ball": 0},
+        {"player_dismissed": None, "dismissal_kind": None, "extra_type": "wides", "valid_ball": 0},
+    ])
+    assert list(is_bowler_wicket(sample)) == [False, True, False]
+    assert list(is_batter_ball(sample)) == [True, True, False]
