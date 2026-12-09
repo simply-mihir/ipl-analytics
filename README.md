@@ -9,7 +9,15 @@
 [![Python 3.11 | 3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-[**Web app**](https://simply-mihir.github.io/ipl-analytics/) · [**Streamlit dashboard**](https://ipl-analytics-20.streamlit.app/) · [**API docs**](https://simply-mihir-ipl-analytics-api.hf.space/docs) · [**Model card**](docs/MODEL_CARD.md) · [**Demo video**](docs/demo_walkthrough.mp4)
+### Live preview: open it, no install needed
+
+| | Web app | Streamlit dashboard |
+|---|---|---|
+| **Open** | [**simply-mihir.github.io/ipl-analytics**](https://simply-mihir.github.io/ipl-analytics/) | [**ipl-analytics-20.streamlit.app**](https://ipl-analytics-20.streamlit.app/) |
+| **Best for** | A quick, themed look: pick your IPL team, drag the sliders, share a link to your view | The deeper analysis: auto-play replay, season filters, drift audit |
+| **First load** | Instant; the model API behind it may need about a minute to wake | The app may take a few seconds to start if it was idle |
+
+[API docs](https://simply-mihir-ipl-analytics-api.hf.space/docs) · [Model card](docs/MODEL_CARD.md) · [Demo video](docs/demo_walkthrough.mp4)
 
 <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" /> <img alt="pandas" src="https://img.shields.io/badge/pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" /> <img alt="NumPy" src="https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white" /> <img alt="SciPy" src="https://img.shields.io/badge/SciPy-8CAAE6?style=for-the-badge&logo=scipy&logoColor=white" /> <img alt="scikit-learn" src="https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white" /> <img alt="Apache Parquet" src="https://img.shields.io/badge/Parquet-50ABF1?style=for-the-badge&logo=apacheparquet&logoColor=white" /> <img alt="Jupyter" src="https://img.shields.io/badge/Jupyter-F37626?style=for-the-badge&logo=jupyter&logoColor=white" />
 <br />
