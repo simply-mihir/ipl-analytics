@@ -38,11 +38,11 @@ python -c "from src.models import build_and_save_all; build_and_save_all(force_r
 Expected temporal walk-forward metrics (2023+ hold-out; see `docs/MODEL_CARD.md`):
 ```text
 LIVE 2nd-innings WIN-PROB (logistic, selected on validation):
-  Acc = 0.799 overall (0.934 final over) | AUC = 0.888 | LogLoss = 0.418 | Brier = 0.136
+  Acc = 0.798 overall (0.927 final over) | AUC = 0.888 | LogLoss = 0.419 | Brier = 0.136
 LIVE 1st-innings PROJECTED SCORE:
   R² = 0.492 | RMSE = 24.9 runs | MAE = 18.5 runs
 Pre-match SCORE (league_par benchmark shipped): RMSE = 35.7 runs
-Pre-match WIN-PROB (logistic): Acc = 0.502 (base rate 0.494) | LogLoss = 0.710
+Pre-match WIN-PROB (logistic): Acc = 0.494 (base rate 0.498) | LogLoss = 0.709
 ```
 
 ## 5. Docker

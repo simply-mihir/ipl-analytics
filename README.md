@@ -33,7 +33,7 @@
 
 ## Contents
 
-[Overview](#overview) · [Demo](#demo) · [Results](#key-results) · [Features](#features) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [API reference](#api-reference) · [Getting started](#getting-started) · [Testing and quality](#testing-and-quality) · [CI/CD and automation](#cicd-and-automation) · [Performance](#performance) · [Monitoring and drift](#monitoring-and-drift) · [Deployment](#deployment) · [Limitations](#limitations) · [Roadmap](#roadmap) · [Project structure](#project-structure) · [Data and license](#data-and-license)
+[Overview](#overview) · [Demo](#demo) · [Results](#key-results) · [Features](#features) · [Tech stack](#tech-stack) · [Project structure](#project-structure) · [Architecture](#architecture) · [API reference](#api-reference) · [Getting started](#getting-started) · [Testing and quality](#testing-and-quality) · [CI/CD and automation](#cicd-and-automation) · [Performance](#performance) · [Monitoring and drift](#monitoring-and-drift) · [Deployment](#deployment) · [Limitations](#limitations) · [Roadmap](#roadmap) · [Data and license](#data-and-license)
 
 ## Overview
 
@@ -97,19 +97,19 @@ Evaluated on the 2023+ hold-out (237 matches, 26,212 chase states). Intervals ar
 
 | Task | Result | Beats the obvious baseline? |
 |---|---|---|
-| **Live chase win probability** | Accuracy **79.9%** (95% CI 76.4–83.5), log-loss **0.418**, Brier 0.136, calibration error (ECE) 0.013 | Yes, modestly: a 4-variable logistic gets 79.3% / 0.441 |
-| Final-over accuracy | **93.4%** (CI 89.9–96.3) | Largely arithmetic: late states are nearly decided by runs and balls left |
+| **Live chase win probability** | Accuracy **79.8%** (95% CI 76.5–83.2), log-loss **0.419**, Brier 0.136, calibration error (ECE) 0.013 | Yes, modestly: a 4-variable logistic gets 79.5% / 0.439 |
+| Final-over accuracy | **92.7%** (CI 88.9–95.9) | Largely arithmetic: late states are nearly decided by runs and balls left |
 | **Live 1st-innings projection** | RMSE **24.9** runs (CI 22.8–26.8), R² 0.49 | Yes: run-rate extrapolation RMSE is 32.6 |
-| **Next-ball outcome** (7 classes) | Log-loss **1.482** (1.473–1.491) vs 1.506 for "frequencies by over" and 1.536 for the league average | Yes, by a small but significant margin (paired gain 0.024 nats, CI 0.021–0.027); one delivery is mostly luck |
+| **Next-ball outcome** (7 classes) | Log-loss **1.482** (1.474–1.491) vs 1.506 for "frequencies by over" and 1.536 for the league average | Yes, by a small but significant margin (paired gain 0.024 nats, CI 0.021–0.026); one delivery is mostly luck |
 | Pre-match 1st-innings score | RMSE 35.7 (rolling league par) | No learned model beat the par benchmark on validation |
-| Pre-match win probability | 50.2% (CI 43.9–56.1), base rate 49.4% | No signal from franchise and venue alone |
+| Pre-match win probability | 49.4% (CI 43.4–55.3), base rate 49.8% | No signal from franchise and venue alone |
 
-**Negative result worth knowing.** Adding batter and bowler identities (causal career ratings) to the live win-probability model gave no reliable gain (paired log-loss difference −0.001, 95% CI −0.005 to +0.002), so the simpler chase-state logistic regression stays. The full story, including what did not work, is in the [model card](docs/MODEL_CARD.md).
+**Negative result worth knowing.** Adding batter and bowler identities (causal career ratings) to the live win-probability model gave no reliable gain (paired log-loss difference −0.001, 95% CI −0.005 to +0.003), so the simpler chase-state logistic regression stays. The full story, including what did not work, is in the [model card](docs/MODEL_CARD.md).
 
 ### What I learned the hard way
 
 1. **Random splits and global Elo/H2H features inflated pre-match accuracy to about 67%.** Point-in-time features plus a chronological split show the true level is about 50%.
-2. **My first live model "needed" isotonic calibration (log-loss 0.830 → 0.515). That was an artefact.** Early stopping used a random ball-level validation split, so balls from the same match sat on both sides and the booster overfit. After switching to a temporal validation block, the raw booster scores 0.446 and calibration does not help. A plain logistic regression won on validation (0.412) and on the hold-out (0.418), so that is what ships. The model went from a 9.6 MB boosted ensemble to a 2 KB logistic regression with better log-loss.
+2. **My first live model "needed" isotonic calibration (log-loss 0.830 → 0.515). That was an artefact.** Early stopping used a random ball-level validation split, so balls from the same match sat on both sides and the booster overfit. After switching to a temporal validation block, the raw booster scores 0.448 and calibration does not help. A plain logistic regression won on validation (0.414) and on the hold-out (0.419), so that is what ships. The model went from a 9.6 MB boosted ensemble to a 2 KB logistic regression with better log-loss.
 3. **Model selection happens on a validation block, never on the test set.** The 2023+ block is touched once, for reporting.
 
 ## Features
@@ -119,7 +119,7 @@ Evaluated on the 2023+ hold-out (237 matches, 26,212 chase states). Intervals ar
 - **Next Ball tab:** probabilities of dot / 1 / 2 / 3+ / four / six / wicket for the next delivery, optionally for a chosen batter and bowler, plus 2,000 simulated next overs (expected runs, wicket chance, 15+ runs).
 - **Player Impact tab:** batter and bowler leaderboards by WPA over every chase, filterable by season and held-out era, with a volume-vs-rate scatter and season-by-season career view.
 - **Phases tab:** powerplay / middle / death scoring by era, over-by-over shape, a team-by-phase heatmap, and where the 2023 drift came from (death overs barely moved).
-- **Matchups tab:** franchise head-to-head with the venue's first-innings scoring profile, and any batter-vs-bowler record with a phase breakdown.
+- **Matchups tab:** franchise head-to-head (including Super Over tie breakdown) with the venue's first-innings scoring profile, and any regular-innings batter-vs-bowler record (bowler-credited dismissals and balls faced) with a phase breakdown.
 - **Pre-Match tab:** the league-par first-innings benchmark (the same for every team and venue, because no learned model beat it), the venue's historical average, head-to-head record, and a weak win-probability prior.
 - **Model Card tab:** model vs baselines with confidence intervals, reliability curve, accuracy by chase stage, the PSI/KS drift audit, and data provenance.
 - **Monitoring log:** a scheduled job appends a drift snapshot to [`reports/drift_history.csv`](reports/drift_history.csv) after every data sync; the Model Card tab shows it.
@@ -142,6 +142,51 @@ Evaluated on the 2023+ hold-out (237 matches, 26,212 chase states). Intervals ar
 | DevOps | Docker, Docker Compose, GitHub Actions | Containers, CI, scheduled retraining, deployments |
 | Hosting (free tiers) | GitHub Pages, Hugging Face Spaces, Streamlit Community Cloud | Web app, API, dashboard |
 | Docs | Markdown, Mermaid | Model card, decision log, architecture diagrams |
+
+## Project structure
+
+```text
+ipl-analytics/
+├── src/                        # Shared ML, analytics, API & UI rendering package
+│   ├── data_loader.py          # Canonical schema, team/venue maps, Super Over & wicket/ball helpers
+│   ├── features.py             # Point-in-time pre-match features, Elo history, TeamVenueFeatureStore
+│   ├── live_features.py        # Shared chase-state & 1st-innings feature library (training + serving)
+│   ├── players.py              # Causal shrunk batter/bowler ratings, ball-level WPA, player impact
+│   ├── nextball.py             # 7-class next-ball model & seeded 2,000-path next-over Monte-Carlo
+│   ├── replay.py               # Ball-by-ball match replay, WPA turning points, exact grouped Shapley
+│   ├── phases.py               # Powerplay / middle / death analytics and phase-level drift
+│   ├── monitoring.py           # PSI & KS-test concept-drift report across IPL eras (2023+ shift)
+│   ├── models.py               # Temporal fit/val/test orchestration, bootstrap CIs, artifact I/O
+│   ├── experiments.py          # Player-aware live win-probability ablation experiment
+│   ├── api.py                  # FastAPI service, Pydantic contracts, 422 validation, latency logs
+│   ├── dashboard_tabs.py       # Streamlit renderers for Next Ball, Player Impact, Phases, Model Card
+│   ├── branding.py             # Franchise colours and abbreviations
+│   └── viz.py                  # Shared matplotlib styling helpers for notebooks
+├── app/
+│   └── streamlit_app.py        # 8-tab interactive Streamlit dashboard
+├── web/                        # Dependency-free static web app (GitHub Pages)
+│   ├── index.html              # 8 tabs, interactive controls, glossary legend
+│   ├── style.css               # Team-themed liquid-glass responsive UI
+│   └── app.js                  # API client, SVG charts, shareable URLs, cold-start handling
+├── scripts/
+│   ├── sync_cricsheet.py       # Automated Cricsheet IPL JSON archive ETL + optional retrain
+│   ├── drift_snapshot.py       # Appends PSI/KS drift telemetry to reports/drift_history.csv
+│   ├── smoke_test_api.py       # Production health, prediction, 422 & drift smoke checks
+│   ├── benchmark_api.py        # p50 / p95 / p99 latency & throughput benchmark
+│   └── make_synthetic_data.py  # Offline synthetic IPL data generator
+├── tests/                      # 38+ pytest tests (leakage, splits, API, replay, simulation, UI smoke)
+├── deploy/hf/                  # Hugging Face Space entry point (app.py, pinned requirements, README)
+├── data/processed/             # Canonical cleaned Parquet tables (matches, deliveries, innings)
+├── models/                     # Trained artifacts (*.joblib, player_impact.parquet, metrics.joblib)
+├── notebooks/                  # 01–06 walkthroughs: EDA → distributions → tests → models → live WP
+├── docs/                       # MODEL_CARD.md · DECISIONS.md · DEMO_SCRIPT.md · walkthrough videos
+├── reports/                    # drift_history.csv, summary CSV tables, diagnostic plots & demo GIFs
+├── .github/workflows/          # ci.yml · deploy-web.yml · deploy-hf-space.yml · sync-data.yml · api-smoke-test.yml
+├── Dockerfile                  # Non-root Python 3.11 runtime image with dual-mode healthcheck
+├── docker-compose.yml          # Launches Streamlit (:8501) and FastAPI (:8000) together
+├── Makefile                    # One-word developer shortcuts (install, test, lint, train, demo, api, web)
+└── pyproject.toml              # Package metadata, dependencies, ruff & pytest configuration
+```
 
 ## Architecture
 
@@ -193,7 +238,7 @@ flowchart TB
    | `live_winprob_model.joblib` | Chasing side's win probability after every ball (21 chase-state features) | Logistic regression (2 KB) | Won on temporal validation against boosted, calibrated and blended candidates |
    | `first_innings_score_model.joblib` | Projected final score during the first innings | HistGradientBoostingRegressor | Beats run-rate extrapolation (average error 24.9 vs 32.6 runs) |
    | `score_model.joblib` | Pre-match first-innings score | Rolling 40-match league par | No learned model beat par by the required 1% on validation |
-   | `winprob_model.joblib` | Pre-match win probability | Logistic regression | Kept as a weak prior; reported as no real signal (50.2% accuracy) |
+   | `winprob_model.joblib` | Pre-match win probability | Logistic regression | Kept as a weak prior; reported as no real signal (49.4% accuracy) |
    | `nextball_model.joblib` | Next-delivery outcome, 7 classes (dot, 1, 2, 3+, four, six, wicket) | Gradient-boosted classifier on match state plus causal batter and bowler ratings | Small but real gain over a by-over baseline (paired CI excludes zero) |
    | `feature_store.joblib` | Latest team and venue context for serving | Lookup tables | Lets the API build features for a live state without the raw data |
 
@@ -252,7 +297,7 @@ The reasoning behind each choice is logged in [`docs/DECISIONS.md`](docs/DECISIO
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health`, `GET /v1/metadata` | Liveness, versions, valid teams and venues, data freshness |
+| `GET /health`, `GET /v1/metadata` | Liveness, versions, valid teams and venues, top batters/bowlers, data freshness |
 | `POST /v1/predict/live` | Chase win probability with optional exact grouped Shapley drivers |
 | `POST /v1/predict/live/projection` | Win probability at each remaining over under three illustrative scoring paths |
 | `POST /v1/predict/first-innings` | Projected first-innings score with an 80% interval |
@@ -296,7 +341,7 @@ Trained models and cleaned parquet data are committed, so you can run everything
 make demo               # Streamlit dashboard at http://localhost:8501
 make api                # FastAPI at http://localhost:8000/docs
 make web                # web app at http://localhost:8700 (add ?api=http://localhost:8000 to use your local API)
-make test               # pytest (37+ tests)
+make test               # pytest (38+ tests)
 make lint               # ruff
 docker compose up --build   # dashboard on :8501 and API on :8000
 ```
@@ -321,7 +366,7 @@ A shorter walkthrough is in [`QUICKSTART.md`](QUICKSTART.md). The notebooks in `
 - **API contract tests:** typed responses, 422 paths, replay and projection endpoints ([`tests/test_replay_and_api.py`](tests/test_replay_and_api.py), [`tests/test_extensions.py`](tests/test_extensions.py)).
 - **Simulation tests:** the next-over Monte-Carlo is seeded, bounded, and stops once a chase is won or the innings ends.
 - **Dashboard smoke tests** with `streamlit.testing` ([`tests/test_dashboard.py`](tests/test_dashboard.py)) and script tests ([`tests/test_scripts.py`](tests/test_scripts.py)).
-- **Static checks:** ruff on `src app tests scripts`, `node --check web/app.js`, and pre-commit hooks (ruff, whitespace, large-file guard).
+- **Static checks:** `ruff check .` across Python modules and notebooks, `node --check web/app.js`, and pre-commit hooks (ruff, whitespace, large-file guard).
 - **Developer experience:** `Makefile`, split `requirements.txt` / `requirements-dev.txt`, non-root Docker image with a health check.
 
 ## CI/CD and automation
@@ -388,7 +433,7 @@ The container runs as a non-root user and has a health check; the default comman
 ## Limitations
 
 - The live model uses chase-state and team/venue scoring averages only; no player-level, pitch, weather or dew information.
-- The improvement over the 4-variable logistic baseline is modest (log-loss −0.024), and 237 hold-out matches give wide intervals, especially for the final-over bucket (708 states).
+- The improvement over the 4-variable logistic baseline is modest (log-loss −0.020), and 237 hold-out matches give wide intervals, especially for the final-over bucket (708 states).
 - Scoring rose by about 24 runs per innings from 2023, so intervals under-cover and the 2023+ sample is small.
 - Final-over states are easy to call, so high accuracy there is not evidence of skill beyond arithmetic.
 - Impact Player substitutions, injuries and DLS-shortened games are not modelled.
@@ -408,24 +453,6 @@ Ideas, not commitments:
 - Browser-level tests for the web app (Playwright) alongside the existing syntax check.
 - Model and data versioning, so a deployed API reports exactly which training run it serves.
 - An always-on API host to remove the cold start.
-
-## Project structure
-
-```text
-src/            data_loader · features · live_features · models · replay · monitoring · api · branding
-                players (causal ratings, WPA) · nextball · phases · experiments · dashboard_tabs · viz
-app/            streamlit_app.py (8-tab dashboard; tab renderers in src/dashboard_tabs.py)
-web/            static web app, all 8 tabs (index.html, style.css, app.js), calling the API
-tests/          leakage, split hygiene, calibration, API, simulation, dashboard smoke
-scripts/        sync_cricsheet · benchmark_api · smoke_test_api · drift_snapshot · make_synthetic_data
-deploy/hf/      Hugging Face Space entry point, requirements and Space README
-docs/           MODEL_CARD.md · DECISIONS.md · DEMO_SCRIPT.md · demo and walkthrough videos
-notebooks/      01–06 EDA → hypothesis tests → modelling → live model
-models/         trained artifacts + metrics.joblib (about 1.5 MB)
-data/processed/ cleaned parquet tables (raw data is not committed)
-reports/        drift_history.csv, summary tables, figures and demo GIFs
-.github/        CI, deploy, scheduled sync and smoke-test workflows
-```
 
 ## Data and license
 
