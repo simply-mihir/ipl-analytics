@@ -59,9 +59,13 @@ ROOT = Path(__file__).resolve().parents[1]
 logger = logging.getLogger("ipl_analytics.api")
 
 app = FastAPI(
-    title="IPL Analytics Inference API",
+    title="IPL Match Intelligence API",
     version="2.2.0",
-    description="Calibrated live win-probability, 1st-innings projection, pre-match forecasting, drift monitoring, and WPA match replay API.",
+    description=(
+        "Zero-leakage IPL match intelligence API: live chase win probability with exact grouped "
+        "Shapley drivers, what-if chase projections, 7-class next-ball & over Monte-Carlo, "
+        "ball-by-ball WPA replay, player impact, phase analytics, and PSI/KS concept-drift monitoring."
+    ),
 )
 
 app.add_middleware(

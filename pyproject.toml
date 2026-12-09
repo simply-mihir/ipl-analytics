@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ipl-analytics"
 version = "2.2.0"
-description = "End-to-end IPL sports analytics engine: point-in-time forecasting, calibrated live win probability, WPA match replay, and FastAPI/Streamlit serving."
+description = "IPL Match Intelligence: zero-leakage live win probability, exact grouped Shapley explainability, ball-by-ball WPA replay, next-ball Monte-Carlo, and PSI/KS drift monitoring served via FastAPI, Streamlit, and a static web app."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
