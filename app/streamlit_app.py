@@ -405,12 +405,54 @@ html, body, [data-testid="stAppViewContainer"] {
     color: var(--text-2) !important;
     border-radius: 12px !important;
 }
+.web-cta {
+    margin-top: 2.2rem;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.92) 0%, rgba(30, 41, 59, 0.72) 100%);
+    border: 1px solid var(--border-hi);
+    border-radius: 16px;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+.web-cta-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-1);
+    margin-bottom: 3px;
+}
+.web-cta-sub {
+    font-size: 0.8rem;
+    color: var(--text-3);
+}
+.web-cta-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, #F9CD05 0%, #F59E0B 100%);
+    color: #090E1E !important;
+    font-weight: 700;
+    font-size: 0.8rem;
+    padding: 9px 16px;
+    border-radius: 10px;
+    text-decoration: none !important;
+    white-space: nowrap;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.web-cta-btn:hover {
+    opacity: 0.92;
+    transform: translateY(-1px);
+    color: #090E1E !important;
+    text-decoration: none !important;
+}
 .app-footer {
     text-align: center;
     color: var(--text-3);
     font-size: 0.78rem;
-    margin-top: 2.2rem;
-    padding-top: 1.2rem;
+    margin-top: 1.1rem;
+    padding-top: 1.1rem;
     border-top: 1px solid var(--border);
 }
 
@@ -1644,8 +1686,19 @@ with tab_card:
         )
 
 st.markdown(
+    '<div class="web-cta">'
+    "<div>"
+    '<div class="web-cta-title">View the dashboard with our custom web frontend &amp; interactive plots</div>'
+    '<div class="web-cta-sub">Team-themed UI, smooth custom charts, instant sliders, and one-click shareable match views — '
+    '<a href="https://simply-mihir.github.io/ipl-analytics/" target="_blank" rel="noopener noreferrer" '
+    'style="color:#F9CD05;text-decoration:none;">simply-mihir.github.io/ipl-analytics</a></div>'
+    "</div>"
+    '<a class="web-cta-btn" href="https://simply-mihir.github.io/ipl-analytics/" target="_blank" rel="noopener noreferrer">'
+    "Open Web Dashboard &#8599;</a>"
+    "</div>"
     f'<div class="app-footer">IPL Match Intelligence · data through {meta.get("data_through", "n/a")} · model trained {meta.get("trained_at", "n/a")} · '
-    '<a href="https://github.com/simply-mihir/ipl-analytics" style="color:#F9CD05;text-decoration:none;">GitHub</a> · '
-    '<a href="https://simply-mihir-ipl-analytics-api.hf.space/docs" style="color:#F9CD05;text-decoration:none;">Live API docs</a></div>',
+    '<a href="https://simply-mihir.github.io/ipl-analytics/" target="_blank" rel="noopener noreferrer" style="color:#F9CD05;text-decoration:none;">Web app</a> · '
+    '<a href="https://github.com/simply-mihir/ipl-analytics" target="_blank" rel="noopener noreferrer" style="color:#F9CD05;text-decoration:none;">GitHub</a> · '
+    '<a href="https://simply-mihir-ipl-analytics-api.hf.space/docs" target="_blank" rel="noopener noreferrer" style="color:#F9CD05;text-decoration:none;">Live API docs</a></div>',
     unsafe_allow_html=True,
 )
