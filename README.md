@@ -25,10 +25,6 @@
 <br />
 <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" /> <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" /> <img alt="GitHub Pages" src="https://img.shields.io/badge/GitHub_Pages-222222?style=for-the-badge&logo=githubpages&logoColor=white" /> <img alt="Hugging Face" src="https://img.shields.io/badge/Hugging_Face-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black" /> <img alt="pytest" src="https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white" /> <img alt="Ruff" src="https://img.shields.io/badge/Ruff-D7FF64?style=for-the-badge&logo=ruff&logoColor=black" /> <img alt="pre-commit" src="https://img.shields.io/badge/pre--commit-FAB040?style=for-the-badge&logo=precommit&logoColor=black" /> <img alt="Mermaid" src="https://img.shields.io/badge/Mermaid-FF3670?style=for-the-badge&logo=mermaid&logoColor=white" />
 
-<br />
-
-<img alt="Web app walkthrough: team theming, live chase what-if, replay, player impact, phases, matchups, pre-match, model card and the legend" src="reports/figures/demo_web_app.gif" width="860" />
-
 </div>
 
 ## Contents
@@ -57,11 +53,17 @@
 
 ## Demo
 
-**Web app** ([live site](https://simply-mihir.github.io/ipl-analytics/)): the page re-colours for the IPL team you pick, the Live chart and result react to the sliders (including a finished chase), then Replay with auto-play, Next Ball, Player Impact, Phases, Matchups, Pre-Match, Model Card and the legend. Full-resolution video: [`docs/web_app_walkthrough.webm`](docs/web_app_walkthrough.webm) (48 s).
+### Web app
 
-**Streamlit dashboard** ([live app](https://ipl-analytics-20.streamlit.app/)): the same eight tabs with deeper analysis. Full-resolution video: [`docs/streamlit_walkthrough.webm`](docs/streamlit_walkthrough.webm) (29 s).
+[Live site](https://simply-mihir.github.io/ipl-analytics/): the page re-colours for the IPL team you pick, the Live chart and result react to the sliders (including a finished chase), then Replay with auto-play, Next Ball, Player Impact, Phases, Matchups, Pre-Match, Model Card and the legend. Full-resolution video: [`docs/web_app_walkthrough.webm`](docs/web_app_walkthrough.webm) (48 s).
 
-![Streamlit dashboard demo: live chase, replay, next ball, player impact, phases, matchups, pre-match and model card](reports/figures/demo_streamlit.gif)
+<img alt="Web app walkthrough: team theming, live chase what-if, replay, player impact, phases, matchups, pre-match, model card and the legend" src="reports/figures/demo_web_app.gif" width="860" />
+
+### Streamlit dashboard
+
+[Live app](https://ipl-analytics-20.streamlit.app/): the same eight tabs with deeper analysis. Full-resolution video: [`docs/streamlit_walkthrough.webm`](docs/streamlit_walkthrough.webm) (29 s).
+
+<img alt="Streamlit dashboard demo: live chase, replay, next ball, player impact, phases, matchups, pre-match and model card" src="reports/figures/demo_streamlit.gif" width="860" />
 
 <details>
 <summary><b>More screenshots and the original captioned demo</b></summary>
